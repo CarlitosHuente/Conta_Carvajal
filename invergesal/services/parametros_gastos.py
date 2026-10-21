@@ -38,8 +38,14 @@ CONCEPTOS = (
     },
 )
 CONCEPTOS_POR_ID = {item['id']: item for item in CONCEPTOS}
+FRUTAS = ('banano', 'pina')
 
 _LOCK = Lock()
+
+
+def normalizar_fruta(valor):
+    clave = str(valor or '').strip().lower()
+    return clave if clave in FRUTAS else 'banano'
 
 
 def ruta_json():
@@ -99,6 +105,7 @@ def _as_periodo(item):
     return SimpleNamespace(
         id=pk,
         concepto=concepto,
+        fruta=normalizar_fruta(item.get('fruta')),
         anio_desde=anio_desde,
         semana_desde=semana_desde,
         anio_hasta=anio_hasta,
@@ -121,6 +128,7 @@ def _dump_periodo(periodo):
     return {
         'id': periodo.id,
         'concepto': periodo.concepto,
+        'fruta': normalizar_fruta(getattr(periodo, 'fruta', 'banano')),
         'anio_desde': periodo.anio_desde,
         'semana_desde': periodo.semana_desde,
         'anio_hasta': periodo.anio_hasta,
@@ -202,12 +210,13 @@ def _nombre_concepto(concepto):
     return meta['nombre'] if meta else concepto
 
 
-def conflictos_periodo(concepto, anio_desde, semana_desde, anio_hasta, semana_hasta, excluir_id=None):
+def conflictos_periodo(concepto, anio_desde, semana_desde, anio_hasta, semana_hasta, excluir_id=None, fruta='banano'):
     inicio = clave_semana(anio_desde, semana_desde)
     fin = clave_semana(anio_hasta, semana_hasta)
+    fruta = normalizar_fruta(fruta)
     choques = []
     for otro in _periodos():
-        if otro.concepto != concepto:
+        if otro.concepto != concepto or normalizar_fruta(otro.fruta) != fruta:
             continue
         if excluir_id and otro.id == excluir_id:
             continue
@@ -252,7 +261,8 @@ def mensaje_choque(concepto, anio_desde, semana_desde, anio_hasta, semana_hasta,
     return '\n'.join(lineas)
 
 
-def crear_parametro(concepto, anio_desde, semana_desde, anio_hasta, semana_hasta, valor):
+def crear_parametro(concepto, anio_desde, semana_desde, anio_hasta, semana_hasta, valor, fruta='banano'):
+    fruta = normalizar_fruta(fruta)
     if concepto not in CONCEPTOS_POR_ID:
         return False, 'Concepto no válido.', None
     if None in (anio_desde, semana_desde, anio_hasta, semana_hasta):
@@ -267,7 +277,9 @@ def crear_parametro(concepto, anio_desde, semana_desde, anio_hasta, semana_hasta
     if valor < 0:
         return False, 'El valor no puede ser negativo.', None
     with _LOCK:
-        choques = conflictos_periodo(concepto, anio_desde, semana_desde, anio_hasta, semana_hasta)
+        choques = conflictos_periodo(
+            concepto, anio_desde, semana_desde, anio_hasta, semana_hasta, fruta=fruta,
+        )
         if choques:
             return False, mensaje_choque(concepto, anio_desde, semana_desde, anio_hasta, semana_hasta, choques), None
         data = _leer_crudo()
@@ -275,6 +287,7 @@ def crear_parametro(concepto, anio_desde, semana_desde, anio_hasta, semana_hasta
         periodo = SimpleNamespace(
             id=pk,
             concepto=concepto,
+            fruta=fruta,
             anio_desde=anio_desde,
             semana_desde=semana_desde,
             anio_hasta=anio_hasta,
@@ -302,30 +315,35 @@ def eliminar_parametro(pk):
     return True, 'Parámetro eliminado.'
 
 
-def tarifa_vigente(concepto, anio, semana):
+def tarifa_vigente(concepto, anio, semana, fruta='banano'):
     try:
         clave = clave_semana(anio, semana)
     except (TypeError, ValueError):
         return None
+    fruta = normalizar_fruta(fruta)
     vigentes = [
         p for p in _periodos()
         if p.concepto == concepto
+        and normalizar_fruta(p.fruta) == fruta
         and clave_semana(p.anio_desde, p.semana_desde) <= clave <= clave_semana(p.anio_hasta, p.semana_hasta)
     ]
     vigentes.sort(key=lambda p: clave_semana(p.anio_desde, p.semana_desde), reverse=True)
     return vigentes[0] if vigentes else None
 
 
-def tarifas_para_semana(anio, semana):
+def tarifas_para_semana(anio, semana, fruta='banano'):
     return {
-        item['id']: getattr(tarifa_vigente(item['id'], anio, semana), 'valor', None)
+        item['id']: getattr(tarifa_vigente(item['id'], anio, semana, fruta=fruta), 'valor', None)
         for item in CONCEPTOS
     }
 
 
-def serializar_parametros(anio=None, semana=None):
+def serializar_parametros(anio=None, semana=None, fruta='banano'):
+    fruta = normalizar_fruta(fruta)
     por_concepto = {item['id']: [] for item in CONCEPTOS}
     for fila in _periodos():
+        if normalizar_fruta(fila.fruta) != fruta:
+            continue
         por_concepto.setdefault(fila.concepto, []).append({
             'id': fila.id,
             'anio_desde': fila.anio_desde,
@@ -340,7 +358,7 @@ def serializar_parametros(anio=None, semana=None):
     for item in CONCEPTOS:
         vigente = None
         if anio and semana:
-            hallado = tarifa_vigente(item['id'], anio, semana)
+            hallado = tarifa_vigente(item['id'], anio, semana, fruta=fruta)
             if hallado:
                 vigente = {
                     'id': hallado.id,
@@ -358,4 +376,5 @@ def serializar_parametros(anio=None, semana=None):
         'semana': semana,
         'conceptos': conceptos,
         'factor_iva': float(FACTOR_IVA),
+        'fruta': fruta,
     }

@@ -23,21 +23,38 @@ CSV_URL_CORPROBAN = (
     '2PACX-1vQxsc3moRN_zu-NmIp236fgyFWv3lSijASotWh1OAtkNkh0y-gzZt8q05_6bdH_Dg/'
     'pub?gid=598736898&single=true&output=csv'
 )
+CSV_URL_FRUGALP = (
+    'https://docs.google.com/spreadsheets/d/e/'
+    '2PACX-1vQxsc3moRN_zu-NmIp236fgyFWv3lSijASotWh1OAtkNkh0y-gzZt8q05_6bdH_Dg/'
+    'pub?gid=700350807&single=true&output=csv'
+)
 FUENTE_DEFAULT = 'banagreen'
+ANIO_DESDE_FRUGALP = 2025
 FUENTES = {
     'banagreen': {
         'id': 'banagreen',
         'nombre': 'BANAGREEN',
+        'fruta': 'banano',
         'setting': 'INVERGESAL_SALDOS_ECUADOR_CSV_URL',
         'url_default': CSV_URL_BANAGREEN,
     },
     'corproban': {
         'id': 'corproban',
         'nombre': 'CORPROBAN',
+        'fruta': 'banano',
         'setting': 'INVERGESAL_SALDOS_ECUADOR_CORPROBAN_CSV_URL',
         'url_default': CSV_URL_CORPROBAN,
     },
+    'frugalp': {
+        'id': 'frugalp',
+        'nombre': 'FRUGALP',
+        'fruta': 'pina',
+        'setting': 'INVERGESAL_SALDOS_ECUADOR_FRUGALP_CSV_URL',
+        'url_default': CSV_URL_FRUGALP,
+    },
 }
+MARCAS_BANANO = ('banagreen', 'corproban')
+MARCAS_PINA = ('frugalp',)
 CACHE_TIMEOUT = 60 * 60 * 6
 FETCH_TIMEOUT_DEFAULT = 45
 
@@ -63,17 +80,55 @@ def lista_fuentes():
 
 
 def pestanas_saldos():
-    return lista_fuentes() + [{'id': 'liquidacion', 'nombre': 'Liquidacion'}]
+    return grupos_frutas()
+
+
+def grupos_frutas():
+    return [
+        {
+            'id': 'banano',
+            'nombre': 'Banano',
+            'pestanas': [
+                dict(FUENTES['banagreen']),
+                dict(FUENTES['corproban']),
+                {'id': 'liquidacion', 'nombre': 'Liquidación'},
+            ],
+        },
+        {
+            'id': 'pina',
+            'nombre': 'Piña',
+            'pestanas': [
+                dict(FUENTES['frugalp']),
+                {'id': 'despachos', 'nombre': 'Despachos'},
+                {'id': 'liquidacion_pina', 'nombre': 'Liquidación'},
+            ],
+        },
+    ]
 
 
 def es_fuente_csv(valor):
     return str(valor or '').strip().lower() in FUENTES
 
 
+def es_liquidacion(valor):
+    return str(valor or '').strip().lower() in ('liquidacion', 'liquidacion_pina')
+
+
+def es_despachos(valor):
+    return str(valor or '').strip().lower() == 'despachos'
+
+
+def fruta_de_pestana(valor):
+    clave = str(valor or '').strip().lower()
+    if clave in ('liquidacion_pina', 'frugalp', 'despachos'):
+        return 'pina'
+    return 'banano'
+
+
 def normalizar_pestana(valor):
     clave = str(valor or '').strip().lower()
-    if clave == 'liquidacion':
-        return 'liquidacion'
+    if clave in ('liquidacion', 'liquidacion_pina', 'despachos'):
+        return clave
     return clave if clave in FUENTES else FUENTE_DEFAULT
 
 
@@ -211,11 +266,29 @@ def _indices_columnas(encabezado):
             if norma in candidatos or norma == nombre:
                 hallado = i
                 break
+        if (
+            hallado is None
+            and clave == 'ano'
+            and normas
+            and normas[0] == 'SEM'
+            and len(normas) > 2
+            and not normas[1]
+            and normas[2] in ('NAVES', 'NAVE')
+        ):
+            hallado = 1
         if hallado is None:
             return None
         indices[clave] = hallado
         usados.add(hallado)
     return indices
+
+
+def _es_encabezado_saldos(celdas):
+    if not celdas or celdas[0] != 'SEM' or 'DI' not in celdas:
+        return False
+    if len(celdas) > 1 and celdas[1] in ('ANO', 'AÑO', 'ANIO'):
+        return True
+    return len(celdas) > 2 and not celdas[1] and celdas[2] in ('NAVES', 'NAVE')
 
 
 _EXTRA_NOMBRES = {
@@ -278,9 +351,7 @@ def parsear_csv(texto):
     extras_idx = None
     for i, fila in enumerate(filas_csv):
         celdas = [_norm_header(c) for c in fila]
-        if not celdas or celdas[0] != 'SEM':
-            continue
-        if len(celdas) < 2 or celdas[1] not in ('ANO', 'AÑO', 'ANIO'):
+        if not _es_encabezado_saldos(celdas):
             continue
         hallados = _indices_columnas(fila)
         if hallados:
@@ -451,6 +522,45 @@ def _lineas_embarque_marca(nombre, filas):
     return lineas
 
 
+def _lineas_embarque_pina(filas):
+    """Una línea FRUGALP por precio. No usa el 12,00 del banano."""
+    grupos = {}
+    for fila in filas:
+        grupos.setdefault(_vunit_clave(fila.get('valor_unit')), []).append(fila)
+    if not grupos:
+        return [_linea_embarque('FRUGALP', [])]
+    precios = sorted(grupos, key=lambda v: (-len(grupos[v]), v))
+    return [
+        _linea_embarque('FRUGALP', grupos[vunit], vunit=vunit)
+        for vunit in precios
+    ]
+
+
+def _tramos_total_nave(filas, marca):
+    """Piña no trae abonos desglosados: T/C = TOTAL NAVE × T/C PAGADO, una vez por nave."""
+    tramos = []
+    vistos = set()
+    for fila in filas:
+        usd = fila.get('total_nave') or 0
+        tc = _tc_valido(fila.get('tc_pagado'))
+        if not usd or tc is None:
+            continue
+        usd = round(float(usd), 2)
+        nave = (fila.get('nave') or '').strip()
+        clave = (marca, nave, usd, tc)
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        tramos.append({
+            'marca': marca,
+            'nave': nave,
+            'usd': usd,
+            'tc': tc,
+            'origen': 'csv',
+        })
+    return tramos
+
+
 def _valor_unico_por_di(filas, campo):
     por_di = {}
     for fila in filas:
@@ -558,7 +668,25 @@ def construir_liquidacion(filas_por_marca, anio, semana, extras=None, tarifas=No
         todas.extend(filas)
         tramos_csv.extend(_tramos_csv_semana(filas, nombre))
         lineas.extend(_lineas_embarque_marca(nombre, filas))
+    return _cerrar_liquidacion(lineas, todas, tramos_csv, anio, semana, extras, tarifas, fruta='banano')
 
+
+def construir_liquidacion_pina(filas, anio, semana, extras=None, tarifas=None):
+    """Liquidación de piña: solo FRUGALP, sin mezclar banano."""
+    de_semana = _filas_semana(filas or [], anio, semana)
+    return _cerrar_liquidacion(
+        _lineas_embarque_pina(de_semana),
+        de_semana,
+        _tramos_total_nave(de_semana, 'FRUGALP'),
+        anio,
+        semana,
+        extras,
+        tarifas,
+        fruta='pina',
+    )
+
+
+def _cerrar_liquidacion(lineas, todas, tramos_csv, anio, semana, extras, tarifas, fruta='banano'):
     cajas = sum(l['cajas'] for l in lineas)
     valor = round(sum(l['valor'] for l in lineas), 2)
     subtotal = {
@@ -627,6 +755,7 @@ def construir_liquidacion(filas_por_marca, anio, semana, extras=None, tarifas=No
             'usd_falta': tc_calc['usd_falta'],
             'tc': tc_fob,
             'fob': fob,
+            'fruta': fruta,
         },
     }
 
@@ -671,6 +800,8 @@ def cargar_saldos_ecuador(fuente=FUENTE_DEFAULT, force_refresh=False):
     try:
         texto = descargar_csv(fuente)
         filas = parsear_csv(texto)
+        if fuente == 'frugalp':
+            filas = [fila for fila in filas if (fila.get('ano') or 0) >= ANIO_DESDE_FRUGALP]
     except Exception as exc:
         logger.exception('Error cargando Saldos Ecuador (%s)', fuente)
         filas_cache = cache.get(key_filas)
@@ -687,11 +818,12 @@ def cargar_saldos_ecuador(fuente=FUENTE_DEFAULT, force_refresh=False):
     return True, f'Se cargaron {len(filas)} filas de embarque.', filas
 
 
-def cargar_todas_las_marcas(force_refresh=False):
+def cargar_marcas(claves, force_refresh=False):
     datos = {}
     mensajes = []
     ok = True
-    for clave, meta in FUENTES.items():
+    for clave in claves:
+        meta = FUENTES[clave]
         success, message, filas = cargar_saldos_ecuador(clave, force_refresh=force_refresh)
         datos[clave] = filas
         if not success:
@@ -700,6 +832,10 @@ def cargar_todas_las_marcas(force_refresh=False):
         elif message:
             mensajes.append(f'{meta["nombre"]}: {message}')
     return ok, ' '.join(mensajes), datos
+
+
+def cargar_todas_las_marcas(force_refresh=False):
+    return cargar_marcas(tuple(FUENTES), force_refresh=force_refresh)
 
 
 def get_saldos_cache_info(fuente=FUENTE_DEFAULT):

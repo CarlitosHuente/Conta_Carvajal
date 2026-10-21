@@ -3,6 +3,7 @@ import io
 import json
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pytz
 from django.contrib import messages
@@ -34,6 +35,14 @@ from invergesal.services.conexiones_saldos import (
     guardar_urls,
     serializar_conexiones,
 )
+from invergesal.services.ajustes_ventas import asignar_limbo, guardar_ajuste, quitar_ajuste
+from invergesal.services.ventas_banano import (
+    cargar_ventas_banano,
+    clear_ventas_cache,
+    listar_semanas_vendedores,
+    resumir_semana_vendedores,
+    resumir_ventas,
+)
 from invergesal.services.parametros_gastos import (
     crear_parametro,
     eliminar_parametro,
@@ -43,17 +52,30 @@ from invergesal.services.parametros_gastos import (
     serializar_parametros,
     tarifas_para_semana,
 )
+from invergesal.services.despachos_pina import (
+    cargar_despachos,
+    get_despachos_cache_info,
+    resumir_despachos,
+)
 from invergesal.services.saldos_ecuador import (
     agrupar_por_di,
     anios_disponibles,
+    cargar_marcas,
     cargar_saldos_ecuador,
     cargar_todas_las_marcas,
     construir_liquidacion,
+    construir_liquidacion_pina,
     codigo_liquidacion,
     clear_saldos_cache,
+    es_despachos,
+    es_liquidacion,
+    fruta_de_pestana,
+    FUENTES,
     get_saldos_cache_info,
+    grupos_frutas,
+    MARCAS_BANANO,
+    MARCAS_PINA,
     normalizar_pestana,
-    pestanas_saldos,
     semanas_disponibles,
     _tramos_extra_limpios,
 )
@@ -269,7 +291,9 @@ def _contexto_saldos_vacio(fuente, message, extra=None):
         'semana_seleccionada': None,
         'semanas': [],
         'fuente': fuente,
-        'fuentes': pestanas_saldos(),
+        'es_liquidacion': es_liquidacion(fuente),
+        'es_despachos': es_despachos(fuente),
+        'grupos_frutas': grupos_frutas(),
         'cache_info': {},
         'totales': {'dis': 0, 'contenedores': 0, 'cajas': 0, 'total': 0},
         'liquidacion': None,
@@ -286,8 +310,10 @@ def _contexto_saldos_vacio(fuente, message, extra=None):
 @require_http_methods(['GET'])
 def saldos_ecuador(request):
     fuente = _fuente_saldos(request)
-    if fuente == 'liquidacion':
-        return _saldos_liquidacion(request)
+    if es_despachos(fuente):
+        return _saldos_despachos(request)
+    if es_liquidacion(fuente):
+        return _saldos_liquidacion(request, fruta_de_pestana(fuente))
 
     success, message, filas = cargar_saldos_ecuador(fuente)
     if not success:
@@ -316,7 +342,9 @@ def saldos_ecuador(request):
         'semana_seleccionada': None,
         'semanas': [],
         'fuente': fuente,
-        'fuentes': pestanas_saldos(),
+        'es_liquidacion': es_liquidacion(fuente),
+        'es_despachos': es_despachos(fuente),
+        'grupos_frutas': grupos_frutas(),
         'cache_info': get_saldos_cache_info(fuente),
         'totales': totales,
         'liquidacion': None,
@@ -326,8 +354,116 @@ def saldos_ecuador(request):
     })
 
 
-def _saldos_liquidacion(request):
-    success, message, datos = cargar_todas_las_marcas()
+def _saldos_despachos(request):
+    fuente = 'despachos'
+    success, message, bloques = cargar_despachos()
+    anios = sorted({b['anio'] for b in bloques if b.get('anio')}, reverse=True)
+    anio_default = anios[0] if anios else datetime.now().year
+    anio = _anio_saldos(request, anios, anio_default)
+    resumen = resumir_despachos(bloques, anio)
+    if not success and not bloques:
+        return render(
+            request,
+            'invergesal/saldos_ecuador.html',
+            _contexto_saldos_vacio(fuente, message, {
+                'cache_info': get_despachos_cache_info(),
+                'anios': anios,
+                'anio_seleccionado': anio,
+            }),
+        )
+    if message:
+        messages.warning(request, message)
+    return render(request, 'invergesal/saldos_ecuador.html', {
+        'grupos': [],
+        'anios': anios,
+        'anio_seleccionado': anio,
+        'semana_seleccionada': None,
+        'semanas': [],
+        'fuente': fuente,
+        'es_liquidacion': False,
+        'es_despachos': True,
+        'grupos_frutas': grupos_frutas(),
+        'cache_info': get_despachos_cache_info(),
+        'totales': {'dis': 0, 'contenedores': 0, 'cajas': 0, 'total': 0},
+        'liquidacion': None,
+        'parametros_gastos': None,
+        'conexiones_saldos': serializar_conexiones(),
+        'error_carga': '',
+        'despacho_bloques': resumen['bloques'],
+        'despacho_alertas': resumen['alertas'],
+        'despacho_totales': resumen['totales'],
+    })
+
+
+def _dis_de_semana(datos, anio, semana):
+    grupos = {}
+    for clave, filas in datos.items():
+        marca = FUENTES.get(clave, {}).get('nombre', clave)
+        for fila in filas:
+            if fila.get('ano') != anio or fila.get('sem') != semana or not fila.get('di'):
+                continue
+            grupo = grupos.setdefault(str(fila['di']), {
+                'di': str(fila['di']),
+                'naves': [],
+                'marcas': [],
+                'contenedores': 0,
+                'cajas': 0,
+            })
+            nave = (fila.get('nave') or '').strip()
+            if nave and nave not in grupo['naves']:
+                grupo['naves'].append(nave)
+            if marca and marca not in grupo['marcas']:
+                grupo['marcas'].append(marca)
+            if (fila.get('contenedor') or '').strip():
+                grupo['contenedores'] += 1
+            grupo['cajas'] += fila.get('cajas') or 0
+    dis = list(grupos.values())
+    dis.sort(key=lambda item: int(item['di']) if str(item['di']).isdigit() else 0)
+    for item in dis:
+        item['naves_txt'] = ' · '.join(item['naves'])
+        item['marcas_txt'] = ' · '.join(item['marcas'])
+    return dis
+
+
+def _semana_vendedores(request):
+    codigo = (request.GET.get('semana_venta') or '').strip()
+    ok, _mensaje, crudo = cargar_ventas_banano()
+    if not ok or crudo is None:
+        return [], '', None
+    semanas = listar_semanas_vendedores(crudo)
+    if codigo not in {item['codigo'] for item in semanas}:
+        codigo = ''
+    resumen = resumir_semana_vendedores(crudo, codigo) if codigo else None
+    return semanas, codigo, resumen
+
+
+def _ventas_liquidacion(datos, anio, semana):
+    dis = {
+        str(fila['di'])
+        for filas in datos.values()
+        for fila in filas
+        if fila.get('ano') == anio and fila.get('sem') == semana and fila.get('di')
+    }
+    ok, mensaje, crudo = cargar_ventas_banano()
+    if not ok or crudo is None:
+        vacio = resumir_ventas(None, dis)
+        vacio['error'] = mensaje
+        return vacio
+    resumen = resumir_ventas(crudo, dis)
+    if mensaje and 'caché' in mensaje:
+        resumen['aviso'] = mensaje
+    return resumen
+
+
+def _clave_tc(anio, semana, fruta):
+    return f'{fruta}:{codigo_liquidacion(anio, semana)}'
+
+
+def _saldos_liquidacion(request, fruta='banano'):
+    fruta = 'pina' if fruta == 'pina' else 'banano'
+    claves = MARCAS_PINA if fruta == 'pina' else MARCAS_BANANO
+    fuente = 'liquidacion_pina' if fruta == 'pina' else 'liquidacion'
+    success, message, datos = cargar_marcas(claves)
     anios = sorted({
         anio
         for filas in datos.values()
@@ -349,27 +485,40 @@ def _saldos_liquidacion(request):
     if semanas_nros and semana not in semanas_nros:
         semana = semana_default
     semanas = [{'numero': s, 'codigo': codigo_liquidacion(anio, s)} for s in semanas_nros]
+    params = serializar_parametros(anio, semana, fruta=fruta)
+    if fruta == 'pina':
+        semanas_vendedores, semana_venta, venta_semana = [], '', None
+    else:
+        semanas_vendedores, semana_venta, venta_semana = _semana_vendedores(request)
 
     if not success and not any(datos.values()):
         return render(
             request,
             'invergesal/saldos_ecuador.html',
-            _contexto_saldos_vacio('liquidacion', message, {
+            _contexto_saldos_vacio(fuente, message, {
                 'anios': anios,
                 'anio_seleccionado': anio,
                 'semanas': semanas,
                 'semana_seleccionada': semana,
-                'parametros_gastos': serializar_parametros(anio, semana),
+                'parametros_gastos': params,
                 'conexiones_saldos': serializar_conexiones(),
+                'semanas_vendedores': semanas_vendedores,
+                'semana_venta': semana_venta,
+                'venta_semana': venta_semana,
             }),
         )
     if message:
         messages.warning(request, message)
 
-    extras = _extras_tc_sesion(request, codigo_liquidacion(anio, semana))
-    tarifas = tarifas_para_semana(anio, semana)
-    liquidacion = construir_liquidacion(datos, anio, semana, extras, tarifas)
-    infos = [get_saldos_cache_info(clave) for clave in ('banagreen', 'corproban')]
+    extras = _extras_tc_sesion(request, _clave_tc(anio, semana, fruta))
+    tarifas = tarifas_para_semana(anio, semana, fruta=fruta)
+    ventas = None
+    if fruta == 'pina':
+        liquidacion = construir_liquidacion_pina(datos.get('frugalp') or [], anio, semana, extras, tarifas)
+    else:
+        liquidacion = construir_liquidacion(datos, anio, semana, extras, tarifas)
+        ventas = _ventas_liquidacion(datos, anio, semana)
+    infos = [get_saldos_cache_info(clave) for clave in claves]
     cache_info = next((info for info in infos if info.get('modifiedTimeLocal')), {})
     return render(request, 'invergesal/saldos_ecuador.html', {
         'grupos': [],
@@ -377,14 +526,21 @@ def _saldos_liquidacion(request):
         'anio_seleccionado': anio,
         'semana_seleccionada': semana,
         'semanas': semanas,
-        'fuente': 'liquidacion',
-        'fuentes': pestanas_saldos(),
+        'fuente': fuente,
+        'es_liquidacion': True,
+        'es_despachos': False,
+        'grupos_frutas': grupos_frutas(),
         'cache_info': cache_info,
         'totales': {'dis': 0, 'contenedores': 0, 'cajas': 0, 'total': 0},
         'liquidacion': liquidacion,
-        'parametros_gastos': serializar_parametros(anio, semana),
+        'parametros_gastos': params,
         'conexiones_saldos': serializar_conexiones(),
         'error_carga': '',
+        'ventas': ventas,
+        'dis_semana': _dis_de_semana(datos, anio, semana),
+        'semanas_vendedores': semanas_vendedores,
+        'semana_venta': semana_venta,
+        'venta_semana': venta_semana,
     })
 
 
@@ -426,7 +582,8 @@ def guardar_tc_extra_liquidacion(request):
     if not isinstance(extras, list):
         return JsonResponse({'ok': False, 'error': 'Ajustes inválidos'}, status=400)
     limpios = _tramos_extra_limpios(extras[:40])
-    _set_extras_tc_sesion(request, codigo_liquidacion(anio, semana), limpios)
+    fruta = 'pina' if str(payload.get('fruta') or '').strip().lower() == 'pina' else 'banano'
+    _set_extras_tc_sesion(request, _clave_tc(anio, semana, fruta), limpios)
     return JsonResponse({'ok': True, 'extras': limpios})
 
 
@@ -448,9 +605,38 @@ def guardar_parametro_gasto(request):
         parse_anio(payload.get('anio_hasta')),
         parse_semana(payload.get('semana_hasta')),
         parse_valor(payload.get('valor')),
+        fruta=payload.get('fruta'),
     )
     status = 200 if ok else 400
     return JsonResponse({'ok': ok, 'error': None if ok else mensaje, 'mensaje': mensaje}, status=status)
+
+
+def _redirect_liquidacion(request):
+    params = {
+        'fuente': (request.POST.get('fuente') or 'liquidacion').strip() or 'liquidacion',
+    }
+    for clave in ('anio', 'semana', 'semana_venta'):
+        valor = (request.POST.get(clave) or '').strip()
+        if valor:
+            params[clave] = valor
+    return redirect(f'{reverse("invergesal:saldos_ecuador")}?{urlencode(params)}')
+
+
+@invergesal_required
+@require_POST
+def guardar_ajuste_venta(request):
+    accion = request.POST.get('accion')
+    if accion == 'quitar':
+        ok, mensaje = quitar_ajuste(request.POST.get('ajuste_id'))
+    elif accion == 'asignar':
+        ok, mensaje = asignar_limbo(request.POST.get('ajuste_id'), request.POST.get('di_destino'))
+    else:
+        ok, mensaje = guardar_ajuste(request.POST)
+    if ok:
+        messages.success(request, mensaje)
+    else:
+        messages.error(request, mensaje)
+    return _redirect_liquidacion(request)
 
 
 @invergesal_required
@@ -460,13 +646,26 @@ def guardar_conexiones_saldos(request):
         payload = json.loads(request.body.decode('utf-8') or '{}')
     except json.JSONDecodeError:
         return JsonResponse({'ok': False, 'error': 'Datos inválidos'}, status=400)
-    ok, mensaje = guardar_urls(payload.get('banagreen'), payload.get('corproban'))
+    ok, mensaje = guardar_urls(
+        payload.get('banagreen'),
+        payload.get('corproban'),
+        payload.get('frugalp'),
+        payload.get('despachos_app'),
+        payload.get('det_despachos_app'),
+        payload.get('desglose_ventas'),
+    )
     if not ok:
         return JsonResponse({'ok': False, 'error': mensaje}, status=400)
     clear_saldos_cache()
+    clear_ventas_cache()
     success, carga_msg, _datos = cargar_todas_las_marcas(force_refresh=True)
+    ok_ventas, msg_ventas, _ventas = cargar_ventas_banano(force_refresh=True)
+    if success and ok_ventas:
+        carga_msg = f'{carga_msg} {msg_ventas}'.strip()
+    elif not ok_ventas:
+        messages.warning(request, msg_ventas)
     if success:
-        messages.success(request, mensaje + ' ' + (carga_msg or 'Se actualizaron BANAGREEN y CORPROBAN.'))
+        messages.success(request, mensaje + ' ' + (carga_msg or 'Se actualizaron BANAGREEN, CORPROBAN y FRUGALP.'))
     else:
         messages.warning(request, f'{mensaje} No se pudo leer el CSV nuevo: {carga_msg}')
     return JsonResponse({'ok': True, 'mensaje': mensaje, 'carga_ok': success})
@@ -478,8 +677,19 @@ def actualizar_saldos_ecuador(request):
     fuente = _fuente_saldos(request)
     anio = (request.GET.get('anio') or '').strip()
     semana = (request.GET.get('semana') or '').strip()
-    if fuente == 'liquidacion':
-        success, message, _datos = cargar_todas_las_marcas(force_refresh=True)
+    if fuente == 'despachos':
+        success, message, _bloques = cargar_despachos(force_refresh=True)
+    elif fuente == 'liquidacion':
+        success, message, _datos = cargar_marcas(MARCAS_BANANO, force_refresh=True)
+        ok_ventas, msg_ventas, _ventas = cargar_ventas_banano(force_refresh=True)
+        if success and ok_ventas:
+            message = f'{message} {msg_ventas}'.strip()
+        elif success and not ok_ventas:
+            messages.warning(request, msg_ventas)
+        elif not ok_ventas:
+            messages.warning(request, msg_ventas)
+    elif fuente == 'liquidacion_pina':
+        success, message, _datos = cargar_marcas(MARCAS_PINA, force_refresh=True)
     else:
         success, message, _filas = cargar_saldos_ecuador(fuente, force_refresh=True)
     if success:
@@ -490,7 +700,7 @@ def actualizar_saldos_ecuador(request):
     params = [f'fuente={fuente}']
     if anio.isdigit():
         params.append(f'anio={anio}')
-    if fuente == 'liquidacion' and semana.isdigit():
+    if es_liquidacion(fuente) and semana.isdigit():
         params.append(f'semana={semana}')
     return redirect(f'{redirect_url}?{"&".join(params)}')
 

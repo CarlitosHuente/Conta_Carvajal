@@ -196,9 +196,34 @@ body.theme-glass .invergesal-scope .table-invergesal .fila-gran-total th,
 .invergesal-scope .table-invergesal-detalle tbody tr:nth-child(even) td {
   background-color: #eef3f8 !important;
 }
+.invergesal-scope .titulo-cruce {
+  background: #123a63;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  padding: 0.3rem 0.6rem;
+}
 .invergesal-scope .table-invergesal tbody tr.fila-detalle-di > td {
   background-color: #f7fafc !important;
   padding: 0 !important;
+}
+.invergesal-scope .tabla-liquidacion .fila-di-abrir {
+  cursor: pointer;
+}
+.invergesal-scope .tabla-liquidacion .fila-di-abrir .icono-desplegar {
+  color: #111;
+}
+.invergesal-scope .grupo-fruta {
+  margin-bottom: 0.75rem;
+}
+.invergesal-scope .grupo-fruta-nombre {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5c6b7a;
+  margin-bottom: 0.25rem;
 }
 .invergesal-scope .nav-pills.invergesal-marcas .nav-link {
   color: #0A2B4C;
@@ -253,9 +278,77 @@ body.theme-glass .invergesal-scope .table-invergesal .fila-gran-total th,
   background: #fff !important;
   color: #111 !important;
 }
-.invergesal-scope .tabla-liquidacion .texto-alerta {
+.invergesal-scope .tabla-liquidacion .texto-alerta,
+.invergesal-scope .texto-alerta,
+.invergesal-scope .numero-negativo {
   color: #c00000 !important;
   font-weight: 700;
+}
+.invergesal-scope .btn-limbo {
+  border: 0;
+  background: transparent;
+  color: #8a6d00;
+  font-weight: 700;
+  line-height: 1;
+}
+.invergesal-scope .btn-alerta-omitidos {
+  border: 0;
+  background: transparent;
+  color: #c00000;
+  font-weight: 700;
+  line-height: 1;
+}
+.invergesal-scope .aviso-omitidos {
+  position: absolute;
+  z-index: 5;
+  margin-top: 2.2rem;
+  max-width: 28rem;
+  background: #fff;
+  border: 1px solid #e0c36a;
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  box-shadow: 0 8px 24px rgba(10, 43, 76, 0.12);
+}
+.invergesal-scope .tiene-origen {
+  cursor: help;
+}
+.invergesal-scope .texto-ajuste {
+  color: #0A2B4C;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.invergesal-scope .ajuste-venta {
+  background: #f7fafc !important;
+  padding: 0.6rem !important;
+}
+.invergesal-scope .input-cajas-ajuste {
+  width: 6rem;
+}
+.invergesal-scope tr.fila-marca.tiene-alerta > td:first-child {
+  box-shadow: inset 3px 0 0 #c00000;
+}
+.invergesal-scope tr.fila-despacho-alerta > td {
+  background-color: #fff6f6 !important;
+}
+.invergesal-scope .aviso-despachos ul {
+  max-height: 18rem;
+  overflow: auto;
+}
+.invergesal-scope .aviso-titulo {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.invergesal-scope .aviso-despachos li {
+  margin-bottom: 0.15rem;
+}
+.invergesal-scope .cierre-vendedores {
+  margin-bottom: 2.5rem;
 }
 .invergesal-scope .btn-tc-detalle {
   background: none;

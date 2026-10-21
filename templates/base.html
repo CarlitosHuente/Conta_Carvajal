@@ -382,7 +382,9 @@
           window.descargarConFetch(href, { mensaje: 'Preparando Excel...' });
           return;
         }
-        if (href.indexOf('/invergesal/saldos-ecuador') !== -1) {
+        if (href.indexOf('fuente=despachos') !== -1) {
+          window.mostrarTrabajando('Cargando despachos...');
+        } else if (href.indexOf('/invergesal/saldos-ecuador') !== -1) {
           window.mostrarTrabajando('Cargando Saldos Ecuador...');
         } else if (href.indexOf('/invergesal/') !== -1) {
           window.mostrarTrabajando('Cargando Invergesal...');
@@ -404,7 +406,11 @@
           });
           return;
         }
-        if (action.indexOf('/invergesal/saldos-ecuador') !== -1 || (form.getAttribute('action') || '').indexOf('/invergesal/saldos-ecuador') !== -1) {
+        var fuenteCampo = form.querySelector('[name=fuente]');
+        var esDespachos = fuenteCampo && fuenteCampo.value === 'despachos';
+        if (esDespachos) {
+          window.mostrarTrabajando('Cargando despachos...');
+        } else if (action.indexOf('/invergesal/saldos-ecuador') !== -1 || (form.getAttribute('action') || '').indexOf('/invergesal/saldos-ecuador') !== -1) {
           window.mostrarTrabajando('Cargando Saldos Ecuador...');
         } else if (action.indexOf('/invergesal/') !== -1 || (form.getAttribute('action') || '').indexOf('/invergesal/') !== -1) {
           window.mostrarTrabajando('Procesando, por favor espere...');

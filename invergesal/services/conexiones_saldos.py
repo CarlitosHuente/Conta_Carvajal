@@ -17,9 +17,41 @@ URL_CORPROBAN_DEFAULT = (
     '2PACX-1vQxsc3moRN_zu-NmIp236fgyFWv3lSijASotWh1OAtkNkh0y-gzZt8q05_6bdH_Dg/'
     'pub?gid=598736898&single=true&output=csv'
 )
+URL_FRUGALP_DEFAULT = (
+    'https://docs.google.com/spreadsheets/d/e/'
+    '2PACX-1vQxsc3moRN_zu-NmIp236fgyFWv3lSijASotWh1OAtkNkh0y-gzZt8q05_6bdH_Dg/'
+    'pub?gid=700350807&single=true&output=csv'
+)
+_LIBRO_VENTAS = (
+    'https://docs.google.com/spreadsheets/d/e/'
+    '2PACX-1vR57ZS9-kyjHL3EsjtWe6IYDfd-5g-4WicpBExX0hEqQl_NGKHFuDkurSspLVRSz6WrJudULEaaL5Ce/'
+)
+URL_DESPACHOS_APP_DEFAULT = _LIBRO_VENTAS + 'pub?gid=0&single=true&output=csv'
+URL_DET_DESPACHOS_APP_DEFAULT = _LIBRO_VENTAS + 'pub?gid=212282079&single=true&output=csv'
+URL_DESGLOSE_VENTAS_DEFAULT = _LIBRO_VENTAS + 'pub?gid=975714461&single=true&output=csv'
 DEFAULTS = {
     'banagreen': URL_BANAGREEN_DEFAULT,
     'corproban': URL_CORPROBAN_DEFAULT,
+    'frugalp': URL_FRUGALP_DEFAULT,
+    'despachos_app': URL_DESPACHOS_APP_DEFAULT,
+    'det_despachos_app': URL_DET_DESPACHOS_APP_DEFAULT,
+    'desglose_ventas': URL_DESGLOSE_VENTAS_DEFAULT,
+}
+_SETTINGS = {
+    'banagreen': 'INVERGESAL_SALDOS_ECUADOR_CSV_URL',
+    'corproban': 'INVERGESAL_SALDOS_ECUADOR_CORPROBAN_CSV_URL',
+    'frugalp': 'INVERGESAL_SALDOS_ECUADOR_FRUGALP_CSV_URL',
+    'despachos_app': 'INVERGESAL_VENTAS_DESPACHOS_CSV_URL',
+    'det_despachos_app': 'INVERGESAL_VENTAS_DETALLE_CSV_URL',
+    'desglose_ventas': 'INVERGESAL_VENTAS_DESGLOSE_CSV_URL',
+}
+_NOMBRES = {
+    'banagreen': 'BANAGREEN',
+    'corproban': 'CORPROBAN',
+    'frugalp': 'FRUGALP',
+    'despachos_app': 'Despachos',
+    'det_despachos_app': 'Detalle de despachos',
+    'desglose_ventas': 'Desglose de ventas',
 }
 
 
@@ -73,42 +105,54 @@ def url_csv(fuente):
     guardada = normalizar_url(data.get(clave))
     if url_valida(guardada):
         return guardada
-    setting = {
-        'banagreen': 'INVERGESAL_SALDOS_ECUADOR_CSV_URL',
-        'corproban': 'INVERGESAL_SALDOS_ECUADOR_CORPROBAN_CSV_URL',
-    }.get(clave)
+    setting = _SETTINGS.get(clave)
     if setting:
         desde_settings = normalizar_url(getattr(settings, setting, '') or '')
         if url_valida(desde_settings):
             return desde_settings
-    return DEFAULTS.get(clave) or DEFAULTS['banagreen']
+    return DEFAULTS.get(clave) or ''
 
 
 def urls_actuales():
-    return {
-        'banagreen': url_csv('banagreen'),
-        'corproban': url_csv('corproban'),
-    }
+    return {clave: url_csv(clave) for clave in DEFAULTS}
 
 
 def serializar_conexiones():
-    urls = urls_actuales()
-    return {
-        'banagreen': urls['banagreen'],
-        'corproban': urls['corproban'],
+    return urls_actuales()
+
+
+def guardar_urls(
+    banagreen,
+    corproban,
+    frugalp,
+    despachos_app=None,
+    det_despachos_app=None,
+    desglose_ventas=None,
+):
+    entrantes = {
+        'banagreen': banagreen,
+        'corproban': corproban,
+        'frugalp': frugalp,
+        'despachos_app': despachos_app,
+        'det_despachos_app': det_despachos_app,
+        'desglose_ventas': desglose_ventas,
     }
-
-
-def guardar_urls(banagreen, corproban):
-    banagreen = normalizar_url(banagreen)
-    corproban = normalizar_url(corproban)
-    if not url_valida(banagreen):
-        return False, 'La URL de BANAGREEN no es válida. Debe empezar con http:// o https://.'
-    if not url_valida(corproban):
-        return False, 'La URL de CORPROBAN no es válida. Debe empezar con http:// o https://.'
     with _LOCK:
-        _escribir_crudo({
-            'banagreen': banagreen,
-            'corproban': corproban,
-        })
+        actual = _leer_crudo()
+        for clave, valor in entrantes.items():
+            if valor is None:
+                if not url_valida(actual.get(clave)):
+                    actual[clave] = DEFAULTS[clave]
+                continue
+            texto = normalizar_url(valor)
+            if not url_valida(texto):
+                return False, (
+                    f'La URL de {_NOMBRES[clave]} no es válida. '
+                    'Debe empezar con http:// o https://.'
+                )
+            actual[clave] = texto
+        for clave, url in DEFAULTS.items():
+            if not url_valida(actual.get(clave)):
+                actual[clave] = url
+        _escribir_crudo(actual)
     return True, 'Conexiones guardadas.'

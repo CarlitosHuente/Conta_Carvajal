@@ -2,7 +2,7 @@
 {% load static %}
 {% load invergesal_extras %}
 
-{% block title %}Invergesal · Saldos Ecuador{% endblock %}
+{% block title %}Invergesal · {% if es_despachos %}Despachos de piña{% else %}Saldos Ecuador{% endif %}{% endblock %}
 
 {% block content %}
 <link rel="stylesheet" href="{% static 'invergesal/css/estilos.css' %}">
@@ -11,22 +11,29 @@
 <div class="invergesal-scope">
 <div class="container-fluid">
     {% include 'invergesal/_pestanas.html' with pestana='saldos_ecuador' %}
-    {% if fuente == 'liquidacion' and liquidacion %}
+    {% if es_despachos %}
+    <h1 class="h3 mb-3">Despachos de piña</h1>
+    {% elif es_liquidacion and liquidacion %}
     <h1 class="h3 mb-3">Liquidacion {{ liquidacion.codigo }}</h1>
     {% else %}
     <h1 class="h3 mb-3">Saldos Ecuador</h1>
     {% endif %}
 
-    <ul class="nav nav-pills invergesal-marcas mb-4">
-        {% for item in fuentes %}
-        <li class="nav-item">
-            <a class="nav-link {% if item.id == fuente %}active{% endif %}"
-               href="{% url 'invergesal:saldos_ecuador' %}?fuente={{ item.id }}{% if anio_seleccionado %}&anio={{ anio_seleccionado }}{% endif %}{% if item.id == 'liquidacion' and semana_seleccionada %}&semana={{ semana_seleccionada }}{% endif %}">
-                {{ item.nombre }}
-            </a>
-        </li>
-        {% endfor %}
-    </ul>
+    {% for grupo in grupos_frutas %}
+    <div class="grupo-fruta">
+        <div class="grupo-fruta-nombre">{{ grupo.nombre }}</div>
+        <ul class="nav nav-pills invergesal-marcas mb-2">
+            {% for item in grupo.pestanas %}
+            <li class="nav-item">
+                <a class="nav-link {% if item.id == fuente %}active{% endif %}"
+                   href="{% url 'invergesal:saldos_ecuador' %}?fuente={{ item.id }}{% if anio_seleccionado %}&anio={{ anio_seleccionado }}{% endif %}{% if item.id == 'liquidacion' or item.id == 'liquidacion_pina' %}{% if semana_seleccionada %}&semana={{ semana_seleccionada }}{% endif %}{% endif %}">
+                    {{ item.nombre }}
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endfor %}
 
     <div class="card shadow-sm mb-4" x-data="conexionesSaldos()" @keydown.escape.window="abierto = false">
         {% if conexiones_saldos %}
@@ -40,7 +47,7 @@
                 {% endif %}
             </div>
             <div class="d-flex align-items-center gap-2">
-                <button type="button" class="btn btn-engranaje" @click="abierto = true" title="Conexión a planillas BANAGREEN y CORPROBAN">
+                    <button type="button" class="btn btn-engranaje" @click="abierto = true" title="Conexión a planillas de saldos y de vendedores">
                     <i class="fas fa-link"></i>
                 </button>
                 <a href="{% url 'invergesal:actualizar_saldos_ecuador' %}?fuente={{ fuente }}{% if anio_seleccionado %}&anio={{ anio_seleccionado }}{% endif %}{% if semana_seleccionada %}&semana={{ semana_seleccionada }}{% endif %}"
@@ -54,7 +61,7 @@
                 <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
                     <div>
                         <h2 class="h5 mb-1">Conexión de planillas</h2>
-                        <p class="mb-0 small text-muted">BANAGREEN y CORPROBAN se leen desde estas URLs (CSV publicado, mismo formato). Al guardar se vuelve a bajar la información.</p>
+                        <p class="mb-0 small text-muted">Estas URLs son los CSV publicados. Al guardar se vuelve a bajar la información.</p>
                     </div>
                     <button type="button" class="btn-close" @click="abierto = false" aria-label="Cerrar"></button>
                 </div>
@@ -67,6 +74,23 @@
                     <label class="form-label" for="url-corproban">CORPROBAN</label>
                     <input id="url-corproban" type="url" class="form-control" x-model="corproban" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?gid=...&output=csv">
                 </div>
+                <div class="mb-3">
+                    <label class="form-label" for="url-frugalp">FRUGALP (piña)</label>
+                    <input id="url-frugalp" type="url" class="form-control" x-model="frugalp" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?gid=...&output=csv">
+                </div>
+                <h3 class="h6 mb-2">Vendedores</h3>
+                <div class="mb-3">
+                    <label class="form-label" for="url-despachos-app">Despachos</label>
+                    <input id="url-despachos-app" type="url" class="form-control" x-model="despachos_app" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?gid=...&output=csv">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="url-det-despachos-app">Detalle de despachos</label>
+                    <input id="url-det-despachos-app" type="url" class="form-control" x-model="det_despachos_app" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?gid=...&output=csv">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="url-desglose-ventas">Desglose de ventas</label>
+                    <input id="url-desglose-ventas" type="url" class="form-control" x-model="desglose_ventas" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?gid=...&output=csv">
+                </div>
                 <div class="text-end">
                     <button type="button" class="btn btn-primary" @click="guardar()">Guardar y actualizar</button>
                 </div>
@@ -78,7 +102,9 @@
     <div class="alert alert-danger">{{ error_carga }}</div>
     {% endif %}
 
-    <div class="card shadow-sm mb-4 card-invergesal-filtros" {% if fuente == 'liquidacion' %}x-data="parametrosGastos()" @keydown.escape.window="abierto = false"{% endif %}>
+    <div class="row g-4 mb-4">
+    <div class="{% if fuente == 'liquidacion' %}col-lg-8{% else %}col-12{% endif %}">
+    <div class="card shadow-sm h-100 card-invergesal-filtros" {% if es_liquidacion %}x-data="parametrosGastos()" @keydown.escape.window="abierto = false"{% endif %}>
         <div class="card-header">Filtros</div>
         <div class="card-body">
             {% if parametros_gastos %}
@@ -95,7 +121,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                {% if fuente == 'liquidacion' %}
+                {% if es_liquidacion %}
                 <div class="col-sm-4 col-md-3">
                     <label for="semana" class="form-label">Semana de embarque</label>
                     <select name="semana" id="semana" class="form-select" onchange="this.form.submit()">
@@ -110,7 +136,7 @@
                 <div class="col-auto">
                     <button type="submit" class="btn btn-info">Aplicar</button>
                 </div>
-                {% if fuente == 'liquidacion' %}
+                {% if es_liquidacion %}
                 <div class="col-auto">
                     <button type="button" class="btn btn-engranaje" @click="abierto = true" title="Parámetros de Flete Terrestre, Servicio de Frío y Despacho">
                         <i class="fas fa-gear"></i>
@@ -119,7 +145,7 @@
                 {% endif %}
             </form>
         </div>
-        {% if fuente == 'liquidacion' %}
+        {% if es_liquidacion %}
         <div class="modal-tc-fondo" x-show="abierto" x-cloak x-transition.opacity @click.self="abierto = false">
             <div class="modal-tc-panel modal-params-panel" @click.stop>
                 <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
@@ -199,11 +225,293 @@
         </div>
         {% endif %}
     </div>
-
+    </div>
     {% if fuente == 'liquidacion' %}
+    <div class="col-lg-4">
+        <div class="card shadow-sm h-100 card-invergesal-filtros">
+            <div class="card-header">Semana vendedores</div>
+            <div class="card-body">
+                <form method="get" action="{% url 'invergesal:saldos_ecuador' %}" class="row g-3 align-items-end">
+                    <input type="hidden" name="fuente" value="{{ fuente }}">
+                    <input type="hidden" name="anio" value="{{ anio_seleccionado }}">
+                    <input type="hidden" name="semana" value="{{ semana_seleccionada }}">
+                    <div class="col-12">
+                        <label for="semana_venta" class="form-label">Semana</label>
+                        <select name="semana_venta" id="semana_venta" class="form-select">
+                            {% for sem in semanas_vendedores %}
+                            <option value="{{ sem.codigo }}" {% if sem.codigo == semana_venta %}selected{% endif %}>{{ sem.etiqueta }}</option>
+                            {% empty %}
+                            <option value="">Sin semanas</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-auto">
+                        <button type="submit" class="btn btn-info">Aplicar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+    </div>
+
+    {% if es_despachos %}
+    {% if despacho_alertas %}
+    <div class="alert alert-warning aviso-despachos" x-data="{ abierto: false }">
+        <button type="button" class="aviso-titulo" @click="abierto = !abierto">
+            <span class="icono-desplegar" x-text="abierto ? '▼' : '►'"></span>
+            <strong>{{ despacho_totales.alertas }} avisos para corregir en el Excel.</strong>
+        </button>
+        <div x-show="abierto" x-cloak>
+        <span class="d-block small mb-2 mt-2">La fila sigue visible. El nombre tiene que ser un vendedor de la lista, y el calibre tiene que ser pallets (un pallet son 54 cajas). <span class="text-nowrap">27*16</span> no entra: si son 27 cajas, escríbelo como <span class="text-nowrap">0,5*16</span>.</span>
+        <ul class="mb-0">
+            {% for aviso in despacho_alertas %}
+            <li>
+                Semana {{ aviso.semana }} · DI {{ aviso.di|formato_di }} · {{ aviso.fecha }} · {{ aviso.destino }}:
+                {{ aviso.mensaje }}
+            </li>
+            {% endfor %}
+        </ul>
+        </div>
+    </div>
+    {% elif not error_carga %}
+    <div class="alert alert-success">No hay nombres ni calibres para corregir en este año.</div>
+    {% endif %}
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover table-sm table-invergesal" id="tabla-despachos">
+            <thead>
+                <tr>
+                    <th>DI</th>
+                    <th>Semana</th>
+                    <th>Nave</th>
+                    <th>Contenedor</th>
+                    <th class="text-end">Cajas</th>
+                    <th class="text-end">Despachadas</th>
+                    <th class="text-end">Saldo</th>
+                </tr>
+                <tr class="fila-gran-total">
+                    <th scope="row">{{ despacho_totales.naves }} naves</th>
+                    <th></th>
+                    <th></th>
+                    <th></th>
+                    <th class="text-end">{{ despacho_totales.cajas|formato_cajas }}</th>
+                    <th class="text-end">{{ despacho_totales.despachadas|formato_cajas }}</th>
+                    <th class="text-end">{{ despacho_totales.saldo|formato_cajas }}</th>
+                </tr>
+            </thead>
+            {% if despacho_bloques %}
+                {% for bloque in despacho_bloques %}
+                <tbody class="grupo-di" x-data="{ open: false }">
+                    <tr @click="open = !open" class="fila-marca {% if bloque.tiene_alerta %}tiene-alerta{% endif %}" role="button">
+                        <td>
+                            <span class="icono-desplegar" x-text="open ? '▼' : '►'"></span>{% if bloque.di %}{{ bloque.di|formato_di }}{% else %}sin DI{% endif %}
+                            {% if bloque.tiene_alerta %}<span class="texto-alerta small ms-1">Revisar</span>{% endif %}
+                        </td>
+                        <td>{{ bloque.semana }}</td>
+                        <td>{{ bloque.nave }}</td>
+                        <td>{{ bloque.contenedores_txt }}</td>
+                        <td class="text-end">{{ bloque.cajas|formato_cajas }}</td>
+                        <td class="text-end">{{ bloque.despachadas|formato_cajas }}</td>
+                        <td class="text-end">{{ bloque.saldo|formato_cajas }}</td>
+                    </tr>
+                    <tr x-show="open" x-cloak x-transition class="fila-detalle-di">
+                        <td colspan="7" class="p-0">
+                            <table class="table table-sm table-bordered mb-0 table-invergesal-detalle">
+                                <thead>
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Destino</th>
+                                        <th>Guía</th>
+                                        <th>Factura</th>
+                                        <th>Calibre</th>
+                                        <th>Pallets</th>
+                                        <th class="text-end">Cajas</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for linea in bloque.lineas %}
+                                    <tr class="{% if linea.alertas %}fila-despacho-alerta{% endif %}">
+                                        <td>{{ linea.fecha }}</td>
+                                        <td class="{% if linea.alerta_destino %}texto-alerta{% endif %}">
+                                            {% if linea.es_merma %}
+                                                {{ linea.destino }}
+                                            {% elif linea.vendedor %}
+                                                {{ linea.vendedor }}
+                                            {% else %}
+                                                {{ linea.destino }}
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ linea.guia }}</td>
+                                        <td>{{ linea.factura }}</td>
+                                        <td class="{% if linea.alerta_calibre %}texto-alerta{% endif %}">{{ linea.calibre }}</td>
+                                        <td>{{ linea.pallets_txt }}</td>
+                                        <td class="text-end">{{ linea.cantidad|formato_cajas }}</td>
+                                    </tr>
+                                    {% if linea.alertas_txt %}
+                                    <tr class="fila-despacho-alerta">
+                                        <td colspan="7" class="small texto-alerta">{{ linea.alertas_txt }}</td>
+                                    </tr>
+                                    {% endif %}
+                                    {% empty %}
+                                    <tr>
+                                        <td colspan="7" class="text-muted">Esta nave todavía no tiene despachos.</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </td>
+                    </tr>
+                </tbody>
+                {% endfor %}
+            {% else %}
+            <tbody>
+                <tr>
+                    <td colspan="7" class="text-center text-muted p-5">
+                        {% if error_carga %}
+                            No se pudieron cargar los despachos.
+                        {% else %}
+                            No hay despachos de piña para el año seleccionado.
+                        {% endif %}
+                    </td>
+                </tr>
+            </tbody>
+            {% endif %}
+        </table>
+    </div>
+    {% elif es_liquidacion %}
+    {% if venta_semana %}
+    <h2 class="h5 mb-2">Vendedores · {{ venta_semana.etiqueta }}</h2>
+    <div class="table-responsive mb-4">
+        <table class="table table-bordered table-hover table-sm table-invergesal mb-0">
+            <thead>
+                <tr>
+                    <th>Vendedor</th>
+                    <th class="text-end">Cajas</th>
+                    <th class="text-end">Promedio</th>
+                    <th class="text-end">Total</th>
+                    <th class="text-end">Comisión</th>
+                    <th class="text-end">Merma</th>
+                </tr>
+                <tr class="fila-gran-total">
+                    <th scope="row">{{ venta_semana.vendedores|length }} vendedores</th>
+                    <th class="text-end">{{ venta_semana.totales.cajas|formato_cajas }}</th>
+                    <th class="text-end">{{ venta_semana.totales.promedio|formato_entero }}</th>
+                    <th class="text-end">{{ venta_semana.totales.total|formato_entero }}</th>
+                    <th class="text-end">{{ venta_semana.totales.comision|formato_entero }}</th>
+                    <th class="text-end">{{ venta_semana.totales.merma|formato_cajas }}</th>
+                </tr>
+            </thead>
+            {% for vendedor in venta_semana.vendedores %}
+            <tbody class="grupo-di" x-data="{ open: false }">
+                <tr @click="open = !open" class="fila-marca" role="button">
+                    <td><span class="icono-desplegar" x-text="open ? '▼' : '►'"></span>{{ vendedor.nombre }}</td>
+                    <td class="text-end {% if vendedor.cajas < 0 %}numero-negativo{% endif %}">{{ vendedor.cajas|formato_cajas }}</td>
+                    <td class="text-end {% if vendedor.promedio < 0 %}numero-negativo{% endif %}">{{ vendedor.promedio|formato_entero }}</td>
+                    <td class="text-end {% if vendedor.total < 0 %}numero-negativo{% endif %}">{{ vendedor.total|formato_entero }}</td>
+                    <td class="text-end {% if vendedor.comision < 0 %}numero-negativo{% endif %}">{{ vendedor.comision|formato_entero }}</td>
+                    <td class="text-end">{{ vendedor.merma|formato_cajas }}</td>
+                </tr>
+                <tr x-show="open" x-cloak x-transition class="fila-detalle-di">
+                    <td colspan="6" class="p-0">
+                        {% if vendedor.lineas %}
+                        <div class="titulo-cruce">Liquidado</div>
+                        <table class="table table-sm table-bordered mb-0 table-invergesal-detalle">
+                            <thead>
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th class="text-end">Cajas</th>
+                                    <th class="text-end">Promedio</th>
+                                    <th class="text-end">Total</th>
+                                    <th class="text-end">Comisión</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for linea in vendedor.lineas %}
+                                <tr>
+                                    <td>{{ linea.fecha }}</td>
+                                    <td class="text-end {% if linea.cajas < 0 %}numero-negativo{% endif %}">{{ linea.cajas|formato_cajas }}</td>
+                                    <td class="text-end {% if linea.promedio < 0 %}numero-negativo{% endif %}">{{ linea.promedio|formato_entero }}</td>
+                                    <td class="text-end {% if linea.total < 0 %}numero-negativo{% endif %}">{{ linea.total|formato_entero }}</td>
+                                    <td class="text-end {% if linea.comision < 0 %}numero-negativo{% endif %}">{{ linea.comision|formato_entero }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                        {% endif %}
+                        {% if vendedor.mermas %}
+                        <div class="titulo-cruce">Merma</div>
+                        <table class="table table-sm table-bordered mb-0 table-invergesal-detalle">
+                            <thead>
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Nave</th>
+                                    <th>Producto</th>
+                                    <th>DI</th>
+                                    <th>Obs.</th>
+                                    <th class="text-end">Cajas</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for linea in vendedor.mermas %}
+                                <tr>
+                                    <td>{{ linea.fecha_txt }}</td>
+                                    <td>{{ linea.nave }}</td>
+                                    <td>{{ linea.producto }}</td>
+                                    <td>{{ linea.di|formato_di }}</td>
+                                    <td>{{ linea.obs }}</td>
+                                    <td class="text-end">{{ linea.cantidad|formato_cajas }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                        {% endif %}
+                    </td>
+                </tr>
+            </tbody>
+            {% empty %}
+            <tbody>
+                <tr>
+                    <td colspan="6" class="text-center text-muted p-4">Esta semana no tiene liquidaciones.</td>
+                </tr>
+            </tbody>
+            {% endfor %}
+        </table>
+    </div>
+    {% endif %}
     {% if liquidacion %}
     {{ liquidacion.tc_panel|json_script:"liq-tc-data" }}
     {% csrf_token %}
+    <table class="table table-bordered table-sm tabla-liquidacion mb-4" x-data="{ open: false }">
+        <thead>
+            <tr @click="open = !open" class="fila-di-abrir" role="button">
+                <th colspan="5" class="text-center">
+                    <span class="icono-desplegar" x-text="open ? '▼' : '►'"></span>DI DE LA SEMANA
+                </th>
+            </tr>
+            <tr x-show="open" x-cloak>
+                <th>DI</th>
+                <th>Nave</th>
+                <th>Marca</th>
+                <th class="text-end">CONT</th>
+                <th class="text-end">CAJAS</th>
+            </tr>
+        </thead>
+        <tbody x-show="open" x-cloak>
+            {% for item in dis_semana %}
+            <tr>
+                <td>{{ item.di|formato_di }}</td>
+                <td>{{ item.naves_txt }}</td>
+                <td>{{ item.marcas_txt }}</td>
+                <td class="text-end">{{ item.contenedores }}</td>
+                <td class="text-end">{{ item.cajas|formato_cajas }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="5" class="text-center text-muted">Esta semana no tiene DI.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
     <div class="row g-4 liquidacion-layout" x-data="liquidacionTc()" @keydown.escape.window="abierto = false">
         <div class="col-lg-6">
             <table class="table table-bordered table-sm tabla-liquidacion mb-0">
@@ -379,6 +687,380 @@
             </div>
         </div>
     </div>
+    {% if ventas %}
+    <div class="position-relative mt-4 mb-2" x-data="{ omitidos: false, limbo: false }">
+        <div class="d-flex align-items-center gap-2">
+            <h2 class="h5 mb-0">Ventas</h2>
+            {% if ventas.omitidos %}
+            <button type="button" class="btn-alerta-omitidos" @click="omitidos = !omitidos" title="Despachos omitidos">
+                <i class="fas fa-exclamation-triangle"></i>
+                {{ ventas.omitidos|length }}
+            </button>
+            {% endif %}
+            {% if ventas.limbo %}
+            <button type="button" class="btn-limbo" @click="limbo = !limbo" title="Liquidaciones en limbo">
+                <i class="fas fa-pause-circle"></i>
+                {{ ventas.limbo|length }}
+            </button>
+            {% endif %}
+        </div>
+        {% if ventas.omitidos %}
+        <div class="aviso-omitidos" x-show="omitidos" x-cloak @click.stop>
+            <strong>Despachos omitidos</strong>
+            <ul class="mb-0 mt-2">
+                {% for ajuste in ventas.omitidos %}
+                <li class="mb-2">
+                    <div>{{ ajuste.vendedor }} · DI {{ ajuste.di_origen|formato_di }} · semana {{ ajuste.semana }}{% if ajuste.guia %} · guía {{ ajuste.guia }}{% endif %} · {{ ajuste.cajas|formato_cajas }} cajas</div>
+                    <div class="small">{{ ajuste.nota }}</div>
+                    <form method="post" action="{% url 'invergesal:guardar_ajuste_venta' %}" class="mt-1">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="quitar">
+                        <input type="hidden" name="ajuste_id" value="{{ ajuste.id }}">
+                        <input type="hidden" name="fuente" value="{{ fuente }}">
+                        <input type="hidden" name="anio" value="{{ anio_seleccionado }}">
+                        <input type="hidden" name="semana" value="{{ semana_seleccionada }}">
+                        {% if semana_venta %}<input type="hidden" name="semana_venta" value="{{ semana_venta }}">{% endif %}
+                        <button type="submit" class="btn btn-sm btn-outline-secondary">Quitar</button>
+                    </form>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+        {% if ventas.limbo %}
+        <div class="aviso-omitidos" x-show="limbo" x-cloak @click.stop>
+            <strong>En limbo</strong>
+            <ul class="mb-0 mt-2">
+                {% for ajuste in ventas.limbo %}
+                <li class="mb-3">
+                    <div>{{ ajuste.vendedor }} · semana {{ ajuste.semana }} · {{ ajuste.cajas|formato_cajas }} cajas</div>
+                    {% if ajuste.nota %}<div class="small">{{ ajuste.nota }}</div>{% endif %}
+                    <form method="post" action="{% url 'invergesal:guardar_ajuste_venta' %}" class="row g-2 align-items-end mt-1">
+                        {% csrf_token %}
+                        <input type="hidden" name="ajuste_id" value="{{ ajuste.id }}">
+                        <input type="hidden" name="fuente" value="{{ fuente }}">
+                        <input type="hidden" name="anio" value="{{ anio_seleccionado }}">
+                        <input type="hidden" name="semana" value="{{ semana_seleccionada }}">
+                        {% if semana_venta %}<input type="hidden" name="semana_venta" value="{{ semana_venta }}">{% endif %}
+                        <div class="col-auto">
+                            <label class="form-label mb-0">DI</label>
+                            <input type="text" name="di_destino" class="form-control form-control-sm input-cajas-ajuste" placeholder="DI" inputmode="numeric">
+                        </div>
+                        <div class="col-auto">
+                            <button type="submit" name="accion" value="asignar" class="btn btn-sm btn-info">Asignar</button>
+                            <button type="submit" name="accion" value="quitar" class="btn btn-sm btn-outline-secondary">Devolver</button>
+                        </div>
+                    </form>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+    {% if ventas.ajustes %}
+    <div class="mb-3">
+        <div class="fw-semibold mb-1">Ajustes de esta liquidación</div>
+        <ul class="list-unstyled mb-0">
+            {% for ajuste in ventas.ajustes %}
+            <li class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <span>{{ ajuste.texto }}</span>
+                <form method="post" action="{% url 'invergesal:guardar_ajuste_venta' %}" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="quitar">
+                    <input type="hidden" name="ajuste_id" value="{{ ajuste.id }}">
+                    <input type="hidden" name="fuente" value="{{ fuente }}">
+                    <input type="hidden" name="anio" value="{{ anio_seleccionado }}">
+                    <input type="hidden" name="semana" value="{{ semana_seleccionada }}">
+                    {% if semana_venta %}<input type="hidden" name="semana_venta" value="{{ semana_venta }}">{% endif %}
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">Quitar</button>
+                </form>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+    {% if ventas.error %}
+    <div class="alert alert-danger">{{ ventas.error }}</div>
+    {% endif %}
+    {% if ventas.aviso %}
+    <div class="alert alert-warning">{{ ventas.aviso }}</div>
+    {% endif %}
+    {% if ventas.alertas %}
+    <div class="alert alert-warning aviso-despachos" x-data="{ abierto: false }">
+        <button type="button" class="aviso-titulo" @click="abierto = !abierto">
+            <span class="icono-desplegar" x-text="abierto ? '▼' : '►'"></span>
+            <strong>{{ ventas.alertas|length }} avisos para corregir en las planillas de vendedores.</strong>
+        </button>
+        <ul class="mb-0 mt-2" x-show="abierto" x-cloak>
+            {% for aviso in ventas.alertas %}
+            <li>{{ aviso }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+    <div class="table-responsive cierre-vendedores">
+        <table class="table table-bordered table-hover table-sm table-invergesal mb-0">
+            <thead>
+                <tr>
+                    <th>Vendedor</th>
+                    <th class="text-end">Cajas</th>
+                    <th class="text-end">Promedio</th>
+                    <th class="text-end">Total</th>
+                    <th class="text-end">Comisión</th>
+                    <th class="text-end">Sin liquidar</th>
+                    <th class="text-end">Merma</th>
+                </tr>
+                <tr class="fila-gran-total">
+                    <th scope="row">{{ ventas.vendedores|length }} vendedores</th>
+                    <th class="text-end">{{ ventas.totales.cajas|formato_cajas }}</th>
+                    <th class="text-end">{{ ventas.totales.promedio|formato_entero }}</th>
+                    <th class="text-end">{{ ventas.totales.total|formato_entero }}</th>
+                    <th class="text-end">{{ ventas.totales.comision|formato_entero }}</th>
+                    <th class="text-end">{{ ventas.totales.saldo|formato_cajas }}</th>
+                    <th class="text-end">{{ ventas.totales.merma|formato_cajas }}</th>
+                </tr>
+            </thead>
+            {% for vendedor in ventas.vendedores %}
+            <tbody class="grupo-di" x-data="{ open: false }">
+                <tr @click="open = !open" class="fila-marca" role="button">
+                    <td><span class="icono-desplegar" x-text="open ? '▼' : '►'"></span>{{ vendedor.nombre }}</td>
+                    <td class="text-end">{{ vendedor.cajas|formato_cajas }}</td>
+                    <td class="text-end">{{ vendedor.promedio|formato_entero }}</td>
+                    <td class="text-end">{{ vendedor.total|formato_entero }}</td>
+                    <td class="text-end">{{ vendedor.comision|formato_entero }}</td>
+                    <td class="text-end">{{ vendedor.saldo|formato_cajas }}</td>
+                    <td class="text-end">{{ vendedor.merma|formato_cajas }}</td>
+                </tr>
+                <tr x-show="open" x-cloak x-transition class="fila-detalle-di">
+                    <td colspan="7" class="p-0">
+                        <div class="titulo-cruce">Despachado · entregado</div>
+                        <table class="table table-sm table-bordered mb-0 table-invergesal-detalle">
+                            <thead>
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Semana</th>
+                                    <th>Guía</th>
+                                    <th>Cámara</th>
+                                    <th>Nave</th>
+                                    <th>Producto</th>
+                                    <th>DI</th>
+                                    <th class="text-end">Cajas</th>
+                                    <th class="text-end">Liquidado</th>
+                                    <th class="text-end">Sin liquidar</th>
+                                </tr>
+                            </thead>
+                            {% for linea in vendedor.despachos %}
+                            <tbody x-data="{ omitir: false }">
+                                <tr>
+                                    <td>{{ linea.fecha_txt }}</td>
+                                    <td>{{ linea.semana }}</td>
+                                    <td>{{ linea.guia }}</td>
+                                    <td>{{ linea.camara }}</td>
+                                    <td>{{ linea.nave }}</td>
+                                    <td>{{ linea.producto }}</td>
+                                    <td>{{ linea.di|formato_di }}</td>
+                                    <td class="text-end">{{ linea.cantidad|formato_cajas }}</td>
+                                    <td class="text-end">{{ linea.liquidado|formato_cajas }}</td>
+                                    <td class="text-end">
+                                        {{ linea.saldo|formato_cajas }}
+                                        <button type="button" class="btn btn-sm btn-outline-secondary ms-1" @click="omitir = !omitir">Omitir</button>
+                                    </td>
+                                </tr>
+                                <tr x-show="omitir" x-cloak>
+                                    <td colspan="10" class="ajuste-venta">
+                                        <form method="post" action="{% url 'invergesal:guardar_ajuste_venta' %}" class="row g-2 align-items-end">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="accion" value="omitir">
+                                            <input type="hidden" name="fuente" value="{{ fuente }}">
+                                            <input type="hidden" name="anio" value="{{ anio_seleccionado }}">
+                                            <input type="hidden" name="semana" value="{{ semana_seleccionada }}">
+                                            {% if semana_venta %}<input type="hidden" name="semana_venta" value="{{ semana_venta }}">{% endif %}
+                                            <input type="hidden" name="vendedor" value="{{ vendedor.nombre }}">
+                                            <input type="hidden" name="clave" value="{{ vendedor.clave }}">
+                                            <input type="hidden" name="despacho_id" value="{{ linea.despacho_id }}">
+                                            <input type="hidden" name="detalle_orden" value="{{ linea.detalle_orden }}">
+                                            <input type="hidden" name="cajas" value="{{ linea.cantidad }}">
+                                            <input type="hidden" name="di_origen" value="{{ linea.di }}">
+                                            <input type="hidden" name="semana_despacho" value="{{ linea.semana }}">
+                                            <input type="hidden" name="guia" value="{{ linea.guia }}">
+                                            <input type="hidden" name="camara" value="{{ linea.camara }}">
+                                            <input type="hidden" name="nave" value="{{ linea.nave }}">
+                                            <input type="hidden" name="producto" value="{{ linea.producto }}">
+                                            <div class="col-auto">
+                                                <label class="form-label mb-0">Observación</label>
+                                                <input type="text" name="nota" maxlength="200" class="form-control form-control-sm" placeholder="Por qué se omite" required>
+                                            </div>
+                                            <div class="col-auto">
+                                                <button type="submit" class="btn btn-sm btn-info">Omitir</button>
+                                            </div>
+                                        </form>
+                                    </td>
+                                </tr>
+                            </tbody>
+                            {% empty %}
+                            <tbody>
+                                <tr>
+                                    <td colspan="10" class="text-muted">No hay despacho de estas DI.</td>
+                                </tr>
+                            </tbody>
+                            {% endfor %}
+                            {% if vendedor.despachos %}
+                            <tfoot>
+                                <tr class="fila-total-di">
+                                    <th colspan="7">Suma despachado</th>
+                                    <th class="text-end">{{ vendedor.despachado_cajas|formato_cajas }}</th>
+                                    <th class="text-end">{{ vendedor.despachado_liquidado|formato_cajas }}</th>
+                                    <th class="text-end">{{ vendedor.despachado_saldo|formato_cajas }}</th>
+                                </tr>
+                            </tfoot>
+                            {% endif %}
+                        </table>
+                        <div class="titulo-cruce">Liquidado · vendido</div>
+                        <table class="table table-sm table-bordered mb-0 table-invergesal-detalle">
+                            <thead>
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Semana</th>
+                                    <th>Sem. despacho</th>
+                                    <th>Guía</th>
+                                    <th>DI</th>
+                                    <th class="text-end">Cajas</th>
+                                    <th class="text-end">Queda</th>
+                                    <th class="text-end">Promedio</th>
+                                    <th class="text-end">Total</th>
+                                    <th class="text-end">Comisión</th>
+                                </tr>
+                            </thead>
+                            {% for linea in vendedor.liquidaciones %}
+                            <tbody x-data="{ ajuste: false }">
+                                <tr>
+                                    <td>{{ linea.fecha }}{% if linea.manual %} <span class="texto-ajuste">Ajuste</span>{% endif %}</td>
+                                    <td>{{ linea.semana }}</td>
+                                    <td>{% if linea.tardia %}<span class="texto-alerta">{{ linea.semana_despacho }}</span>{% else %}{{ linea.semana_despacho }}{% endif %}</td>
+                                    <td>{% if linea.fecha_despacho %}{{ linea.fecha_despacho }}{% endif %}{% if linea.guia %} · {{ linea.guia }}{% endif %}</td>
+                                    <td>{{ linea.di|formato_di }}</td>
+                                    <td class="text-end tiene-origen {% if linea.cajas < 0 %}numero-negativo{% endif %}" title="Liquidación original: {{ linea.origen_cajas|formato_cajas }} cajas, total {{ linea.origen_total|formato_entero }}">{{ linea.cajas|formato_cajas }}</td>
+                                    <td class="text-end {% if linea.queda_cajas < 0 %}numero-negativo{% endif %}" title="{% if linea.sigue_di and linea.sigue_di != linea.di %}Esas {{ linea.queda_cajas|formato_cajas }} cajas de la venta siguieron en la DI {{ linea.sigue_di|formato_di }}{% if linea.sigue_guia %}, guía {{ linea.sigue_guia }}{% endif %}. Este despacho quedó liquidado.{% else %}Después de esta línea quedan {{ linea.queda_cajas|formato_cajas }} cajas y {{ linea.queda_total|formato_entero }} de la venta.{% endif %}">{% if linea.queda_cajas %}{{ linea.queda_cajas|formato_cajas }}{% if linea.sigue_di and linea.sigue_di != linea.di %} <span class="small">DI {{ linea.sigue_di|formato_di }}</span>{% endif %}{% else %}0{% endif %}</td>
+                                    <td class="text-end {% if linea.promedio < 0 %}numero-negativo{% endif %}">{{ linea.promedio|formato_entero }}</td>
+                                    <td class="text-end tiene-origen {% if linea.total < 0 %}numero-negativo{% endif %}" title="Liquidación original: {{ linea.origen_cajas|formato_cajas }} cajas, total {{ linea.origen_total|formato_entero }}">{{ linea.total|formato_entero }}</td>
+                                    <td class="text-end">
+                                        <span class="{% if linea.comision < 0 %}numero-negativo{% endif %}">{{ linea.comision|formato_entero }}</span>
+                                        {% if linea.cajas > 0 %}
+                                        <button type="button" class="btn btn-sm btn-outline-secondary ms-1" @click="ajuste = !ajuste">Mover</button>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% if linea.cajas > 0 %}
+                                <tr x-show="ajuste" x-cloak>
+                                    <td colspan="10" class="ajuste-venta">
+                                        <form method="post" action="{% url 'invergesal:guardar_ajuste_venta' %}" class="row g-2 align-items-end">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="fuente" value="{{ fuente }}">
+                                            <input type="hidden" name="anio" value="{{ anio_seleccionado }}">
+                                            <input type="hidden" name="semana" value="{{ semana_seleccionada }}">
+                                            {% if semana_venta %}<input type="hidden" name="semana_venta" value="{{ semana_venta }}">{% endif %}
+                                            <input type="hidden" name="vendedor" value="{{ vendedor.nombre }}">
+                                            <input type="hidden" name="clave" value="{{ linea.clave }}">
+                                            <input type="hidden" name="orden" value="{{ linea.orden }}">
+                                            <input type="hidden" name="semana_liq" value="{{ linea.semana }}">
+                                            <input type="hidden" name="semana_despacho" value="{{ linea.semana_despacho }}">
+                                            <input type="hidden" name="di_origen" value="{{ linea.di }}">
+                                            <div class="col-auto">
+                                                <label class="form-label mb-0">Cajas</label>
+                                                <input type="number" name="cajas" min="1" max="{{ linea.cajas }}" value="{{ linea.cajas }}" class="form-control form-control-sm input-cajas-ajuste">
+                                            </div>
+                                            <div class="col-auto">
+                                                <label class="form-label mb-0">DI destino</label>
+                                                <select name="di_destino" class="form-select form-select-sm">
+                                                    <option value="">Elegir</option>
+                                                    {% for destino in vendedor.destinos %}
+                                                    {% if destino.di != linea.di %}
+                                                    <option value="{{ destino.di }}">{{ destino.di|formato_di }}{% if destino.nave %} · {{ destino.nave }}{% endif %}</option>
+                                                    {% endif %}
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
+                                            <div class="col-auto">
+                                                <label class="form-label mb-0">Nota</label>
+                                                <input type="text" name="nota" maxlength="200" class="form-control form-control-sm" placeholder="Opcional">
+                                            </div>
+                                            <div class="col-auto">
+                                                <button type="submit" name="accion" value="mover" class="btn btn-sm btn-info">Mover</button>
+                                                <button type="submit" name="accion" value="soltar" class="btn btn-sm btn-outline-secondary">Soltar</button>
+                                                <button type="submit" name="accion" value="limbo" class="btn btn-sm btn-outline-secondary">Al limbo</button>
+                                            </div>
+                                            <div class="col-12">
+                                                <button type="submit" name="accion" value="mover_todo" class="btn btn-sm btn-info">Mover todo</button>
+                                                <button type="submit" name="accion" value="limbo_todo" class="btn btn-sm btn-outline-secondary">Todo al limbo</button>
+                                            </div>
+                                        </form>
+                                        <p class="small text-muted mb-0 mt-1">Mover y Soltar usan las cajas de esta fila. Mover todo lleva la liquidación completa a la DI elegida. Al limbo quedan sin DI hasta que las asignes arriba.</p>
+                                    </td>
+                                </tr>
+                                {% endif %}
+                            </tbody>
+                            {% empty %}
+                            <tbody>
+                                <tr>
+                                    <td colspan="10" class="text-muted">No liquidó estas DI.</td>
+                                </tr>
+                            </tbody>
+                            {% endfor %}
+                            {% if vendedor.liquidaciones %}
+                            <tfoot>
+                                <tr class="fila-total-di">
+                                    <th colspan="5">Suma liquidado</th>
+                                    <th class="text-end">{{ vendedor.cajas|formato_cajas }}</th>
+                                    <th></th>
+                                    <th></th>
+                                    <th class="text-end">{{ vendedor.total|formato_entero }}</th>
+                                    <th class="text-end">{{ vendedor.comision|formato_entero }}</th>
+                                </tr>
+                            </tfoot>
+                            {% endif %}
+                        </table>
+                        {% if vendedor.mermas %}
+                        <div class="titulo-cruce">Merma</div>
+                        <table class="table table-sm table-bordered mb-0 table-invergesal-detalle">
+                            <thead>
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Semana</th>
+                                    <th>Nave</th>
+                                    <th>Producto</th>
+                                    <th>DI</th>
+                                    <th>Obs.</th>
+                                    <th class="text-end">Cajas</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for linea in vendedor.mermas %}
+                                <tr>
+                                    <td>{{ linea.fecha_txt }}</td>
+                                    <td>{{ linea.semana }}</td>
+                                    <td>{{ linea.nave }}</td>
+                                    <td>{{ linea.producto }}</td>
+                                    <td>{{ linea.di|formato_di }}</td>
+                                    <td>{{ linea.obs }}</td>
+                                    <td class="text-end">{{ linea.cantidad|formato_cajas }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                        {% endif %}
+                    </td>
+                </tr>
+            </tbody>
+            {% empty %}
+            <tbody>
+                <tr>
+                    <td colspan="7" class="text-center text-muted p-4">No hay ventas para las DI de esta semana.</td>
+                </tr>
+            </tbody>
+            {% endfor %}
+        </table>
+    </div>
+    {% endif %}
     {% endif %}
     {% else %}
     <div class="table-responsive">
@@ -501,6 +1183,10 @@ function conexionesSaldos() {
     error: '',
     banagreen: data.banagreen || '',
     corproban: data.corproban || '',
+    frugalp: data.frugalp || '',
+    despachos_app: data.despachos_app || '',
+    det_despachos_app: data.det_despachos_app || '',
+    desglose_ventas: data.desglose_ventas || '',
     guardar: function () {
       this.error = '';
       if (window.mostrarTrabajando) {
@@ -516,7 +1202,11 @@ function conexionesSaldos() {
         },
         body: JSON.stringify({
           banagreen: this.banagreen,
-          corproban: this.corproban
+          corproban: this.corproban,
+          frugalp: this.frugalp,
+          despachos_app: this.despachos_app,
+          det_despachos_app: this.det_despachos_app,
+          desglose_ventas: this.desglose_ventas
         })
       }).then(function (resp) {
         return resp.json().then(function (data) {
@@ -592,6 +1282,7 @@ function parametrosGastos() {
       pedir({
         accion: 'crear',
         concepto: conceptoId,
+        fruta: data.fruta || 'banano',
         anio_desde: n.anio_desde,
         semana_desde: n.semana_desde,
         anio_hasta: n.anio_hasta,
@@ -679,6 +1370,7 @@ function liquidacionTc() {
     codigo: data.codigo || '',
     anio: data.anio,
     semana: data.semana,
+    fruta: data.fruta || 'banano',
     embarque: Number(data.embarque) || 0,
     tramosCsv: data.tramos_csv || [],
     extras: (data.tramos_extra || []).map(extraVista),
@@ -757,6 +1449,7 @@ function liquidacionTc() {
         body: JSON.stringify({
           anio: this.anio,
           semana: this.semana,
+          fruta: this.fruta,
           extras: this.extrasPayload()
         })
       }).catch(function () {});
@@ -769,7 +1462,7 @@ function confirmarActualizacionSaldos() {
     return false;
   }
   if (window.mostrarTrabajando) {
-    window.mostrarTrabajando('Cargando Saldos Ecuador...');
+    window.mostrarTrabajando('{% if es_despachos %}Cargando despachos...{% else %}Cargando Saldos Ecuador...{% endif %}');
   }
   return true;
 }

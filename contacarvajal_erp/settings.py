@@ -214,6 +214,36 @@ INVERGESAL_SALDOS_ECUADOR_CORPROBAN_CSV_URL = os.environ.get(
     '2PACX-1vQxsc3moRN_zu-NmIp236fgyFWv3lSijASotWh1OAtkNkh0y-gzZt8q05_6bdH_Dg/'
     'pub?gid=598736898&single=true&output=csv',
 )
+INVERGESAL_SALDOS_ECUADOR_FRUGALP_CSV_URL = os.environ.get(
+    'INVERGESAL_SALDOS_ECUADOR_FRUGALP_CSV_URL',
+    'https://docs.google.com/spreadsheets/d/e/'
+    '2PACX-1vQxsc3moRN_zu-NmIp236fgyFWv3lSijASotWh1OAtkNkh0y-gzZt8q05_6bdH_Dg/'
+    'pub?gid=700350807&single=true&output=csv',
+)
+INVERGESAL_VENTAS_DESPACHOS_CSV_URL = os.environ.get(
+    'INVERGESAL_VENTAS_DESPACHOS_CSV_URL',
+    'https://docs.google.com/spreadsheets/d/e/'
+    '2PACX-1vR57ZS9-kyjHL3EsjtWe6IYDfd-5g-4WicpBExX0hEqQl_NGKHFuDkurSspLVRSz6WrJudULEaaL5Ce/'
+    'pub?gid=0&single=true&output=csv',
+)
+INVERGESAL_VENTAS_DETALLE_CSV_URL = os.environ.get(
+    'INVERGESAL_VENTAS_DETALLE_CSV_URL',
+    'https://docs.google.com/spreadsheets/d/e/'
+    '2PACX-1vR57ZS9-kyjHL3EsjtWe6IYDfd-5g-4WicpBExX0hEqQl_NGKHFuDkurSspLVRSz6WrJudULEaaL5Ce/'
+    'pub?gid=212282079&single=true&output=csv',
+)
+INVERGESAL_VENTAS_DESGLOSE_CSV_URL = os.environ.get(
+    'INVERGESAL_VENTAS_DESGLOSE_CSV_URL',
+    'https://docs.google.com/spreadsheets/d/e/'
+    '2PACX-1vR57ZS9-kyjHL3EsjtWe6IYDfd-5g-4WicpBExX0hEqQl_NGKHFuDkurSspLVRSz6WrJudULEaaL5Ce/'
+    'pub?gid=975714461&single=true&output=csv',
+)
+INVERGESAL_DESPACHOS_PINA_CSV_URL = os.environ.get(
+    'INVERGESAL_DESPACHOS_PINA_CSV_URL',
+    'https://docs.google.com/spreadsheets/d/e/'
+    '2PACX-1vTwE4fSqakYZeQIj42lo0jFcRnpn-pbFcXPdj5_9QwthIH0C9nj_nd-8SOOzsYFEA/'
+    'pub?gid=1107584981&single=true&output=csv',
+)
 INVERGESAL_SALDOS_ECUADOR_CSV_TIMEOUT = int(os.environ.get('INVERGESAL_SALDOS_ECUADOR_CSV_TIMEOUT', '45'))
 INVERGESAL_AISSTREAM_API_KEY = os.environ.get('INVERGESAL_AISSTREAM_API_KEY', '')
 INVERGESAL_AISSTREAM_API_KEY_FILE = os.environ.get(
