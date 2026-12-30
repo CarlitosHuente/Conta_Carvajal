@@ -264,6 +264,14 @@ class ContadorTests(PortalBase):
         self.assertFalse(NovedadMensual.objects.filter(mes=11).exists())
         self.assertEqual(mail.outbox, [])
 
+    def test_vista_cliente_genera_en_la_empresa_de_prueba(self):
+        self.empresa.rut = portal.RUT_EMPRESA_PRUEBA
+        self.empresa.save()
+        self.entrar_admin()
+        self.client.post(reverse('core:toggle_vista_cliente'), {'modo': 'cliente'})
+        self.assertContains(self.enviar(), 'Liquidación generada')
+        self.assertTrue(self.noviembre().exists())
+
     def test_contador_llega_al_portal_desde_rrhh(self):
         self.entrar_admin()
         self.assertContains(self.client.get('/rrhh/'), f'href="{URL}"')
