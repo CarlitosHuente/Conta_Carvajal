@@ -5,7 +5,7 @@ from django.urls import reverse
 
 from invergesal.permissions import usuario_solo_invergesal
 
-from .models import Empresa
+from .models import Empresa, PermisoAccesoUsuario
 from .vista import es_admin_real, limpiar_vista_cliente
 
 
@@ -31,6 +31,11 @@ def home_view(request):
         empresa_cliente = request.user.perfil.empresa
         if empresa_cliente:
             request.session['empresa_activa_id'] = empresa_cliente.id
+            if PermisoAccesoUsuario.objects.filter(
+                user=request.user, empresa=empresa_cliente, modulo='rrhh', submodulo='portal',
+                accion='ver', permitido=True,
+            ).exists():
+                return redirect('rrhh:portal')
             return redirect('core:empresa_dashboard')
         else:
             return render(request, 'core/error_sin_empresa.html')

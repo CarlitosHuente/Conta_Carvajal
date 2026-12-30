@@ -337,6 +337,30 @@ class Finiquito(models.Model):
     def __str__(self):
         return f"Finiquito {self.contrato.trabajador.nombre_completo} ({self.fecha_termino})"
     
+class SolicitudLiquidacion(models.Model):
+    """Mes que el cliente no pudo generar solo y espera al contador."""
+    PENDIENTE = 'PENDIENTE'
+    RESUELTA = 'RESUELTA'
+    ESTADO_CHOICES = [(PENDIENTE, 'Pendiente'), (RESUELTA, 'Resuelta')]
+    empresa = models.ForeignKey('core.Empresa', on_delete=models.CASCADE, related_name='solicitudes_liquidacion')
+    creada_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
+    mes = models.PositiveIntegerField()
+    ano = models.PositiveIntegerField()
+    motivos = models.JSONField(default=list)
+    comentario = models.TextField(blank=True, default='')
+    estado = models.CharField(max_length=10, choices=ESTADO_CHOICES, default=PENDIENTE)
+    creada_en = models.DateTimeField(auto_now_add=True)
+    resuelta_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-creada_en']
+        verbose_name = 'Solicitud de liquidación'
+        verbose_name_plural = 'Solicitudes de liquidación'
+
+    def __str__(self):
+        return f'{self.empresa} {self.mes:02d}/{self.ano} ({self.get_estado_display()})'
+
+
 class ConceptoNoImponible(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
     descripcion = models.TextField(blank=True, null=True)

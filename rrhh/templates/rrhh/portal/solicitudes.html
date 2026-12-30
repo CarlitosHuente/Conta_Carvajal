@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Solicitudes de clientes{% endblock %}
+{% block content %}
+<div class="container" style="max-width: 900px;">
+    <h1 class="h3 mb-3">Solicitudes de clientes</h1>
+    {% for s in pendientes %}
+    <div class="card shadow-sm mb-3"><div class="card-body">
+        <h2 class="h5">{{ s.empresa.razon_social }}, {{ s.mes|stringformat:"02d" }}/{{ s.ano|stringformat:"d" }}</h2>
+        <p class="text-muted small">Recibida el {{ s.creada_en|date:"d/m/Y H:i" }}</p>
+        <ul>{% for m in s.motivos %}<li>{{ m }}</li>{% endfor %}</ul>
+        {% if s.comentario %}<p class="mb-3"><strong>Mensaje del cliente:</strong> {{ s.comentario|linebreaksbr }}</p>{% endif %}
+        <form method="post" action="{% url 'rrhh:solicitud_abrir' s.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-primary btn-sm">Ingresar novedades</button></form>
+        <form method="post" action="{% url 'rrhh:solicitud_resolver' s.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-outline-success btn-sm">Marcar como resuelta</button></form>
+    </div></div>
+    {% empty %}
+    <p>No hay solicitudes pendientes.</p>
+    {% endfor %}
+    {% if resueltas %}
+    <h2 class="h5 mt-4">Últimas resueltas</h2>
+    <ul>{% for s in resueltas %}<li>{{ s.empresa.razon_social }}, {{ s.mes|stringformat:"02d" }}/{{ s.ano|stringformat:"d" }}: {{ s.resuelta_en|date:"d/m/Y H:i" }}</li>{% endfor %}</ul>
+    {% endif %}
+</div>
+{% endblock %}

@@ -197,6 +197,18 @@
                         
                         <!-- Menú de Usuario -->
                         <ul class="navbar-nav ms-auto align-items-center">
+                            {% if vista_es_admin %}
+                            <li class="nav-item">
+                                <a class="nav-link text-nowrap" href="{% url 'rrhh:solicitudes' %}" title="Solicitudes de clientes" aria-label="Solicitudes de clientes">
+                                    <i class="fas fa-inbox me-1"></i><span class="d-lg-none d-xxl-inline">Solicitudes</span>
+                                    {% if solicitudes_pendientes %}<span class="badge bg-danger">{{ solicitudes_pendientes }}</span>{% endif %}
+                                </a>
+                            </li>
+                            {% elif permisos_ui.rrhh_portal_ver %}
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url 'rrhh:portal' %}"><i class="fas fa-file-invoice me-1"></i>Mis liquidaciones</a>
+                            </li>
+                            {% endif %}
                             <li class="nav-item dropdown ms-lg-3">
                                 <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" data-bs-toggle="dropdown">
                                     <i class="fas fa-user-circle me-1"></i>{{ user.username }}

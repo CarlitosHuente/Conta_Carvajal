@@ -8,6 +8,7 @@ SUBMODULO_CHOICES = [
     ('trabajadores', 'RR.HH - Trabajadores'),
     ('novedades', 'RR.HH - Novedades'),
     ('liquidaciones', 'RR.HH - Liquidaciones'),
+    ('portal', 'RR.HH - Portal de clientes'),
     ('f29', 'Contabilidad - F29'),
     ('libro_diario', 'Contabilidad - Libro Diario'),
     ('plan_cuentas', 'Contabilidad - Plan de Cuentas'),
@@ -15,7 +16,7 @@ SUBMODULO_CHOICES = [
 ]
 
 SUBMODULOS_VALIDOS_POR_MODULO = {
-    'rrhh': {'', 'trabajadores', 'novedades', 'liquidaciones'},
+    'rrhh': {'', 'trabajadores', 'novedades', 'liquidaciones', 'portal'},
     'contabilidad': {'', 'f29', 'libro_diario', 'plan_cuentas', 'plantillas'},
     'cobranza': {''},
 }

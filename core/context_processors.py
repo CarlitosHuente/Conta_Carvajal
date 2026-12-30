@@ -45,6 +45,7 @@ def empresa_context(request):
         'contabilidad_libro_diario_ver': False,
         'contabilidad_plan_cuentas_ver': False,
         'contabilidad_plantillas_ver': False,
+        'rrhh_portal_ver': False,
         'rrhh_menu_visible': False,
         'contabilidad_menu_visible': False,
     }
@@ -53,6 +54,7 @@ def empresa_context(request):
         try:
             empresa_activa = Empresa.objects.get(id=empresa_activa_id)
             permisos_ui.update({
+                'rrhh_portal_ver': _has_access(user_perm, empresa_activa_id, 'rrhh', 'portal', 'ver', admin_bypass),
                 'rrhh_trabajadores_ver': _has_access(user_perm, empresa_activa_id, 'rrhh', 'trabajadores', 'ver', admin_bypass),
                 'rrhh_novedades_editar': _has_access(user_perm, empresa_activa_id, 'rrhh', 'novedades', 'editar', admin_bypass),
                 'rrhh_liquidaciones_crear': _has_access(user_perm, empresa_activa_id, 'rrhh', 'liquidaciones', 'crear', admin_bypass),
@@ -79,7 +81,14 @@ def empresa_context(request):
         except Empresa.DoesNotExist:
             request.session.pop('empresa_activa_id', None)
 
+    solicitudes_pendientes = 0
+    if request.user.is_authenticated and admin_bypass:
+        from rrhh.models import SolicitudLiquidacion
+        solicitudes_pendientes = SolicitudLiquidacion.objects.filter(
+            estado=SolicitudLiquidacion.PENDIENTE).count()
+
     return {
+        'solicitudes_pendientes': solicitudes_pendientes,
         'empresa_activa': empresa_activa,
         'permisos_ui': permisos_ui,
         'vista_cliente_activa': vista_cliente_activa(request),
