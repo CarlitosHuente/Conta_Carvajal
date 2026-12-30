@@ -387,7 +387,7 @@ def contrato_create_view(request, trabajador_pk):
 
     trabajador = get_object_or_404(Trabajador, pk=trabajador_pk, empresa_id=empresa_id)
     if request.method == 'POST':
-        form = ContratoForm(request.POST)
+        form = ContratoForm(request.POST, empresa_id=empresa_id)
         if form.is_valid():
             contrato = form.save(commit=False) # No lo guardes en la BD todavía
             contrato.trabajador = trabajador   # Asigna el trabajador
@@ -396,7 +396,7 @@ def contrato_create_view(request, trabajador_pk):
             messages.success(request, 'Contrato guardado correctamente.')
             return redirect(f"{reverse('rrhh:trabajador_detail', kwargs={'pk': trabajador.id})}#lista-contratos")
     else:
-        form = ContratoForm()
+        form = ContratoForm(empresa_id=empresa_id)
 
     context = {
         'form': form,
@@ -419,13 +419,13 @@ def contrato_edit_view(request, pk):
     trabajador = contrato.trabajador
 
     if request.method == 'POST':
-        form = ContratoForm(request.POST, instance=contrato)
+        form = ContratoForm(request.POST, instance=contrato, empresa_id=empresa_id)
         if form.is_valid():
             form.save()
             messages.success(request, f"Contrato de {trabajador.nombre_completo} actualizado correctamente.")
             return redirect(f"{reverse('rrhh:trabajador_detail', kwargs={'pk': trabajador.id})}#lista-contratos")
     else:
-        form = ContratoForm(instance=contrato)
+        form = ContratoForm(instance=contrato, empresa_id=empresa_id)
 
     context = {
         'form': form,
@@ -476,6 +476,9 @@ def gestionar_items_contrato_view(request, contrato_id):
 
 @login_required
 def concepto_variable_list_view(request):
+    denegado = _respuesta_si_no_admin(request)
+    if denegado:
+        return denegado
     empresa_id, redirect_response = ensure_empresa_operativa(request)
     if redirect_response:
         return redirect_response
@@ -488,6 +491,9 @@ TramoFormSet = inlineformset_factory(ConceptoVariable, TramoConcepto, form=Tramo
 
 @login_required
 def concepto_variable_create_view(request):
+    denegado = _respuesta_si_no_admin(request)
+    if denegado:
+        return denegado
     empresa_id, redirect_response = ensure_empresa_operativa(request)
     if redirect_response:
         return redirect_response
@@ -513,6 +519,9 @@ def concepto_variable_create_view(request):
 
 @login_required
 def concepto_variable_edit_view(request, pk):
+    denegado = _respuesta_si_no_admin(request)
+    if denegado:
+        return denegado
     empresa_id, redirect_response = ensure_empresa_operativa(request)
     if redirect_response:
         return redirect_response
@@ -657,6 +666,7 @@ def liquidacion_detail_view(request, pk):
     return render(request, 'rrhh/liquidacion_detail.html', context)
 
 @login_required
+@require_access('rrhh', 'liquidaciones', 'ver')
 def liquidacion_pdf_view(request, pk):
     """
     Renderiza una versión optimizada para impresión (PDF) de la liquidación.
@@ -1170,8 +1180,8 @@ def cargar_datos_base_rrhh_view(request):
 def cargar_indicadores_base_view(request):
     """
     Carga los indicadores económicos históricos (UF, UTM, Sueldo Mínimo, Topes Previred)
-    solo para los meses donde hubo cambios importantes. El motor heredará estos valores
-    hacia los meses vacíos.
+    de 2024. Los meses posteriores se cargan a mano: rellenarlos con estos valores
+    produciría liquidaciones incorrectas.
     """
     if request.user.perfil.rol != 'admin':
         return HttpResponseForbidden("Solo administradores pueden cargar datos históricos.")
@@ -1212,7 +1222,6 @@ def cargar_indicadores_base_view(request):
         }
     }
 
-    hoy = datetime.now()
     # Buscamos el punto de inflexión más cercano hacia atrás para usarlo como base
     claves_ordenadas = sorted(datos_inflexion.keys(), reverse=True)
     ultimo_dato_conocido = datos_inflexion[claves_ordenadas[0]] # Por defecto, el más reciente
@@ -1223,8 +1232,8 @@ def cargar_indicadores_base_view(request):
 
     meses_creados = 0
 
-    # 3. Bucle: Desde el contrato más antiguo hasta el mes actual
-    while (ano_iter < hoy.year) or (ano_iter == hoy.year and mes_iter <= hoy.month):
+    # 3. Bucle: desde el contrato más antiguo hasta diciembre de 2024, último año con datos base
+    while ano_iter <= 2024:
         
         # Si este mes específico tuvo un cambio de ley, actualizamos nuestra base temporal
         if (ano_iter, mes_iter) in datos_inflexion:

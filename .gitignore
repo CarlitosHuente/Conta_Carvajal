@@ -11,6 +11,7 @@ db.sqlite3-journal
 venv/
 env/
 .env
+secretos.env
 
 # --- VS Code ---
 .vscode/

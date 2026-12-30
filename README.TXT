@@ -29,6 +29,9 @@ Para guardar o mover los DATOS (empresas, trabajadores, perfiles) como un archiv
 ---------------------------------------------------------
 # PRODUCCIÓN (cPanel)
 ---------------------------------------------------------
+Claves del servidor: están en secretos.env, dentro de /home/contaca3/repositories/erp_sistema/.
+Ese archivo no se sube a git. Usa secretos.env.ejemplo como base. Sin él, la app no inicia.
+
 6. Recolectar estáticos (CSS/JS) para que la web se vea bien:
    python manage.py collectstatic --noinput
    

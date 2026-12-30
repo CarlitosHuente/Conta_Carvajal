@@ -1,6 +1,7 @@
 # rrhh/forms.py
 
 from django import forms
+from django.db import models
 from contabilidad.models import CuentaContable
 from .models import Trabajador, Contrato, IndicadorEconomico, NovedadMensual, ItemContrato, ConceptoVariable, TramoConcepto, CargaFamiliar, Prestamo, MovimientoVacaciones, Finiquito, ConfiguracionCentralizacionRRHH
 from core.models import Empresa
@@ -139,7 +140,7 @@ class ContratoForm(forms.ModelForm):
         ind = IndicadorEconomico.objects.order_by('-ano', '-mes').first()
         return ind.sueldo_minimo if ind else None
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, empresa_id=None, **kwargs):
         if args:
             data = args[0]
             if data is not None and hasattr(data, 'copy') and 'plan_salud_pactado' in data:
@@ -149,6 +150,13 @@ class ContratoForm(forms.ModelForm):
                     data['plan_salud_pactado'] = self._normalizar_decimal_plan_salud(raw)
                 args = (data,) + tuple(args[1:])
         super().__init__(*args, **kwargs)
+        # Solo conceptos de la empresa (más los que el contrato ya tenga asignados).
+        conceptos = models.Q(empresa_id=empresa_id)
+        if self.instance.pk:
+            conceptos |= models.Q(contrato=self.instance)
+        self.fields['conceptos_variables'].queryset = (
+            ConceptoVariable.objects.filter(conceptos).distinct()
+        )
         self.fields['usa_sueldo_minimo'].label = 'Usar sueldo mínimo'
         self.fields['usa_sueldo_minimo'].help_text = (
             'Se actualizará automáticamente al cambiar el sueldo mínimo en Indicadores.'
