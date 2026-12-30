@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block title %}Resumen F29 {{ ano|stringformat:'d' }}{% endblock %}
+{% block content %}
+<div class="container-fluid mt-4 mb-5" style="max-width: 1400px;">
+    {% include 'contabilidad/_nav_contabilidad.html' %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h1 class="h3 mb-0">Resumen F29 {{ ano|stringformat:'d' }}, {{ empresa.razon_social }}</h1>
+        <div class="d-flex gap-2">
+            <a class="btn btn-outline-secondary" href="?ano={{ anterior|stringformat:'d' }}">{{ anterior|stringformat:'d' }}</a>
+            <a class="btn btn-outline-secondary" href="?ano={{ siguiente|stringformat:'d' }}">{{ siguiente|stringformat:'d' }}</a>
+            <a class="btn btn-primary" href="?ano={{ ano|stringformat:'d' }}&formato=excel">Descargar Excel</a>
+        </div>
+    </div>
+    {% if faltan %}<div class="alert alert-warning">Faltan los F29 de: {{ faltan|join:", "|lower }}.</div>{% endif %}
+    <div class="card shadow-sm"><div class="table-responsive"><table class="table align-middle text-end mb-0">
+        <thead><tr><th class="text-start">Mes</th>{% for c in columnas %}<th>{{ c }}</th>{% endfor %}<th>Total a pagar</th><th class="text-center">Pago</th><th class="text-center">PDF</th></tr></thead>
+        <tbody>
+        {% for fila in filas %}
+        <tr><td class="text-start">{% if fila.f29 %}<a href="{% url 'contabilidad:f29_detalle' fila.f29.pk %}">{{ fila.mes }}</a>{% else %}{{ fila.mes }}{% endif %}</td>
+            {% if fila.f29 %}
+                {% for v in fila.valores %}<td>{{ v|intcomma }}</td>{% endfor %}
+                <td class="fw-bold">{{ fila.f29.total_a_pagar|intcomma }}</td>
+                <td class="text-center">{% include 'contabilidad/_f29_pago.html' with f29=fila.f29 %}</td>
+                <td class="text-center">{% if fila.f29.archivo %}<a href="{% url 'contabilidad:f29_archivo' fila.f29.pk 'pdf' %}" target="_blank">Ver</a>{% endif %}</td>
+            {% else %}<td colspan="{{ columnas|length|add:3 }}" class="text-start {% if fila.falta %}text-danger{% endif %}">{% if fila.falta %}Falta{% endif %}</td>{% endif %}</tr>
+        {% endfor %}
+        </tbody>
+        <tfoot><tr class="fw-bold"><td class="text-start">Total</td>{% for t in totales %}<td>{% if t is not None %}{{ t|intcomma }}{% endif %}</td>{% endfor %}<td>{{ total_pagar|intcomma }}</td><td colspan="2"></td></tr></tfoot>
+    </table></div></div>
+    <p class="small text-muted mt-2">Montos en pesos. Crédito y remanente no se suman, porque arrastran el saldo del mes anterior.</p>
+</div>
+{% endblock %}

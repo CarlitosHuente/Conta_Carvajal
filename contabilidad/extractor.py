@@ -1,5 +1,34 @@
 import fitz  # PyMuPDF
 import re
+from datetime import datetime
+
+PIE_F29 = {
+    '91': 'Total a pagar dentro del plazo legal',
+    '92': 'Más IPC',
+    '93': 'Más intereses y multas',
+    '795': 'Condonación',
+    '94': 'Total a pagar con recargo',
+}
+
+
+def _datos_presentacion(pie):
+    """Tipo de declaración, banco, medio de pago y fecha que el SII imprime al final."""
+    datos = {'tipo_declaracion': '', 'banco': '', 'medio_pago': '', 'fecha_presentacion': None}
+    bloque = re.search(r'Fecha de Presentaci[oó]n\s*\n(.*?)(\d{2}/\d{2}/\d{4})', pie, re.DOTALL)
+    if not bloque:
+        return datos
+    try:
+        datos['fecha_presentacion'] = datetime.strptime(bloque.group(2), '%d/%m/%Y').date()
+    except ValueError:
+        return datos
+    # Los números sueltos son folios corregidos, no el banco.
+    lineas = [l.strip() for l in bloque.group(1).splitlines() if re.search(r'[^\W\d]', l)]
+    if lineas:
+        datos['tipo_declaracion'] = lineas[0][:40]
+    if len(lineas) == 3:
+        datos['banco'], datos['medio_pago'] = lineas[1][:60], lineas[2][:30]
+    return datos
+
 
 def extraer_datos_f29(ruta_pdf):
     """
@@ -49,6 +78,10 @@ def extraer_datos_f29(ruta_pdf):
     else:
         texto_util = texto_completo
 
+    # El pie del formulario se lee aparte: ahí hay números que no son montos
+    # (% de condonación, número de resolución).
+    texto_util, _, pie = texto_util.partition('TOTAL A PAGAR DENTRO DEL PLAZO')
+
     # 6. Rescatar Códigos, Glosas y Valores
     # Al anclar la expresión al final de la línea ($) y quitar el ".*", obligamos a que 
     # el valor sea el ÚLTIMO dato. Así ignorará los números que estén dentro de la glosa.
@@ -77,18 +110,20 @@ def extraer_datos_f29(ruta_pdf):
         except ValueError:
             continue # Si no es un número válido, lo saltamos
             
-    # 7. Rescate de emergencia para el código 91
-    # Si el formato de la última línea estaba muy roto y el loop no lo leyó, lo forzamos.
-    if "91" not in datos["codigos"]:
-        # Buscamos TODAS las apariciones del 91 y tomamos la última.
-        # [^\d]{0,30}? permite que haya hasta 30 caracteres basura o saltos de línea antes del monto.
+    # 7. Totales del pie. Un casillero vacío no trae monto y se omite.
+    if pie:
+        for codigo, glosa in PIE_F29.items():
+            monto = re.search(rf'^\s*{codigo}\s*\n\s*(\d{{1,3}}(?:\.\d{{3}})*|\d+)\s*\n\s*[+=-]', pie, re.MULTILINE)
+            valor = int(monto.group(1).replace('.', '')) if monto else 0
+            if valor or codigo == '91':
+                datos['codigos'][codigo] = valor
+                datos['glosas'][codigo] = glosa
+        datos.update(_datos_presentacion(pie))
+    elif '91' not in datos['codigos']:
+        # Formato antiguo o desconocido: última aparición del 91 seguida de un monto.
         matches_91 = re.findall(r'\b(?:91|091)\b[^\d]{0,30}?((?:\d{1,3}(?:\.\d{3})*|\d+))', texto_completo)
         if matches_91:
-            try:
-                # Tomamos el último match de la lista (que siempre es el total final del documento)
-                datos["codigos"]["91"] = int(matches_91[-1].replace(".", ""))
-                datos["glosas"]["91"] = "Total a Pagar"
-            except ValueError:
-                pass
+            datos['codigos']['91'] = int(matches_91[-1].replace('.', ''))
+            datos['glosas']['91'] = 'Total a Pagar'
 
     return datos, texto_completo

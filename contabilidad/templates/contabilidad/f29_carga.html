@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}Carga de información{% endblock %}
+{% block content %}
+<div class="container mt-4 mb-5">
+    <h1 class="h3">Carga de información</h1>
+    <p>Sube juntos los F29 de todas tus empresas y de cualquier mes. Cada PDF se guarda en la empresa y el mes que corresponden.</p>
+    <div class="card shadow-sm mb-4"><div class="card-body">
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            <label class="form-label fw-bold" for="archivos">PDF de F29 descargados del SII</label>
+            <input class="form-control form-control-lg" type="file" id="archivos" name="archivos" accept=".pdf" multiple required aria-describedby="ayuda_archivos">
+            <div class="form-text mb-3" id="ayuda_archivos">Hasta 100 archivos por vez. También puedes arrastrarlos hasta el campo.</div>
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="reemplazar" name="reemplazar">
+                <label class="form-check-label" for="reemplazar">Reemplazar si ya hay otro F29 en ese mes (rectificatorias)</label>
+            </div>
+            <button class="btn btn-primary">Cargar F29</button>
+        </form>
+    </div></div>
+
+    {% if resultados %}
+    <h2 class="h5">Resultado: {{ guardados }} guardado{{ guardados|pluralize }}{% if con_error %}, {{ con_error }} por revisar{% endif %}</h2>
+    <div class="card shadow-sm mb-4"><div class="table-responsive"><table class="table align-middle mb-0">
+        <thead><tr><th>Archivo</th><th>Empresa y mes</th><th>Resultado</th></tr></thead>
+        <tbody>
+        {% for r in resultados %}
+        <tr><td class="text-break">{{ r.nombre }}</td>
+            <td>{% if r.f29 %}<a href="{% url 'contabilidad:f29_abrir' r.f29.pk %}">{{ r.f29.empresa.razon_social }}, {{ r.f29.mes|stringformat:'02d' }}/{{ r.f29.ano|stringformat:'d' }}</a>{% endif %}</td>
+            <td><span class="{% if r.estado == 'error' %}text-danger{% elif r.estado == 'ok' %}text-success{% endif %}">{{ r.mensaje }}</span></td></tr>
+        {% endfor %}
+        </tbody>
+    </table></div></div>
+    {% endif %}
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h5 mb-0">F29 de {{ ano|stringformat:'d' }} por empresa</h2>
+        <div><a class="btn btn-sm btn-outline-secondary" href="?ano={{ anterior|stringformat:'d' }}">{{ anterior|stringformat:'d' }}</a>
+            <a class="btn btn-sm btn-outline-secondary" href="?ano={{ siguiente|stringformat:'d' }}">{{ siguiente|stringformat:'d' }}</a></div>
+    </div>
+    <div class="card shadow-sm"><div class="table-responsive"><table class="table table-sm align-middle text-center mb-0">
+        <thead><tr><th class="text-start">Empresa</th>{% for m in meses %}<th>{{ m }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for fila in tablero %}
+        <tr><td class="text-start">{{ fila.empresa.razon_social }}</td>
+            {% for m in fila.meses %}<td>
+                {% if m.f29 %}<a class="badge text-decoration-none {% if m.f29.estado_pago == 'pendiente' %}bg-warning text-dark{% else %}bg-success{% endif %}" href="{% url 'contabilidad:f29_abrir' m.f29.pk %}">{% if m.f29.estado_pago == 'pendiente' %}Pago{% else %}Listo{% endif %}</a>
+                {% elif m.falta %}<span class="text-danger small">Falta</span>{% endif %}
+            </td>{% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+    </table></div></div>
+    <p class="small text-muted mt-2">«Pago» indica que el F29 está guardado, pero falta registrar su pago.</p>
+</div>
+{% endblock %}

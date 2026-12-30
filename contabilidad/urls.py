@@ -1,12 +1,17 @@
 from django.urls import path
 from django.views.generic import RedirectView
-from . import views, views_libros, views_rcv
+from . import views, views_f29, views_libros, views_rcv
 
 app_name = 'contabilidad'
 
 urlpatterns = [
     path('', views.contabilidad_hub_view, name='hub'),
     path('f29/', views.f29_lista_view, name='f29_lista'),
+    path('f29/carga/', views_f29.f29_carga_view, name='f29_carga'),
+    path('f29/resumen/', views_f29.f29_resumen_view, name='f29_resumen'),
+    path('f29/<int:pk>/abrir/', views_f29.f29_abrir_view, name='f29_abrir'),
+    path('f29/<int:pk>/archivo/<str:tipo>/', views_f29.f29_archivo_view, name='f29_archivo'),
+    path('f29/<int:pk>/pago/', views_f29.f29_pago_view, name='f29_pago'),
     path('f29/subir/', views.f29_subir_view, name='f29_subir'),
     path('f29/pdf-temporal/<str:token>/', views.f29_pdf_temporal_view, name='f29_pdf_temporal'),
     path('f29/guardar/', views.f29_guardar_view, name='f29_guardar'),
