@@ -74,8 +74,37 @@ class PortalTests(PortalBase):
         self.assertFalse(self.noviembre().exists())
 
     def test_mes_incompleto_deriva(self):
-        self.enviar(mes_completo='no', comentario='Licencia')
-        self.assertDerivada('informó cambios')
+        self.enviar(mes_completo='no', **self.dias(22, 'licencia'))
+        self.assertDerivada('trabajó 22 días y tuvo licencia')
+
+    def dias(self, cantidad, motivo='ausencia'):
+        pk = self.trabajador.pk
+        return {f'dias_{pk}': cantidad, f'motivo_{pk}': motivo}
+
+    def test_ausencia_genera_con_los_dias_descontados(self):
+        self.assertContains(self.enviar(mes_completo='no', **self.dias(28)), 'Liquidación generada')
+        liquidacion = self.noviembre().get()
+        self.assertEqual(liquidacion.dias_trabajados, 28)
+        self.assertEqual(self.montos(liquidacion)['Sueldo Base'], round(3200000 / 30 * 28))
+        self.assertFalse(SolicitudLiquidacion.objects.exists())
+
+    def test_ausencia_con_otro_cambio_llega_completa_al_contador(self):
+        respuesta = self.enviar(mes_completo='no', cambios='si', comentario='Bono', **self.dias(28))
+        self.assertContains(respuesta, 'Se envió a tu contador')
+        self.assertDerivada('trabajó 28 días por ausencia')
+
+    def test_sin_dias_trabajados_deriva(self):
+        self.enviar(mes_completo='no', **self.dias(0))
+        self.assertDerivada('no trabajó ningún día')
+
+    def test_dias_invalidos_muestran_error_y_conservan_respuestas(self):
+        for cantidad in ('30', '31', '-1', '', '2.5', 'x'):
+            respuesta = self.enviar(mes_completo='no', **self.dias(cantidad))
+            self.assertContains(respuesta, 'id="error_portal"')
+            self.assertContains(respuesta, 'value="no" checked')
+        self.assertContains(self.enviar(mes_completo='no'), 'id="error_portal"')
+        self.assertFalse(self.noviembre().exists())
+        self.assertFalse(SolicitudLiquidacion.objects.exists())
 
     def test_respuestas_incompletas_no_hacen_nada(self):
         self.client.post(URL, {'mes': 11, 'ano': 2026, 'mes_completo': 'si'})

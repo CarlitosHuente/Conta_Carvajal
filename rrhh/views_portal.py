@@ -23,7 +23,7 @@ from .libro_remuneraciones import MESES
 from .models import Liquidacion, SolicitudLiquidacion
 from .portal import (
     DERIVADA, GENERADA, liquidaciones_del_mes, periodos_disponibles, resolver_mes, simular_mes,
-    solicitud_pendiente,
+    solicitud_pendiente, trabajadores_del_mes,
 )
 from .views import _respuesta_si_no_admin, render_liquidacion_pdf
 
@@ -41,6 +41,32 @@ def _periodo_elegido(datos):
     return periodo if periodo in disponibles else disponibles[0]
 
 
+def _leer_respuestas(datos, trabajadores):
+    """Devuelve (respuestas para volver a mostrar, días por trabajador, error)."""
+    respuestas = {k: v.strip()[:2000] for k, v in datos.items()}
+    respuestas.setdefault('comentario', '')
+    dias = {}
+    if respuestas.get('mes_completo') not in ('si', 'no') or respuestas.get('cambios') not in ('si', 'no'):
+        return respuestas, dias, 'Responde las dos preguntas para continuar.'
+    if respuestas['mes_completo'] == 'no':
+        for trabajador in trabajadores:
+            texto = respuestas.get(f'dias_{trabajador.pk}', '')
+            if not (texto.isascii() and texto.isdigit() and int(texto) <= 30):
+                return respuestas, {}, f'Indica los días trabajados de {trabajador.nombre_completo}, de 0 a 30.'
+            if int(texto) < 30:
+                motivo = respuestas.get(f'motivo_{trabajador.pk}')
+                if motivo not in ('ausencia', 'licencia'):
+                    return respuestas, {}, f'Indica por qué {trabajador.nombre_completo} no completó el mes.'
+                dias[trabajador.pk] = (int(texto), motivo == 'licencia')
+        if trabajadores and not dias:
+            return respuestas, {}, 'Indica los días de quien no trabajó el mes completo.'
+    if respuestas['cambios'] == 'si' and not respuestas['comentario']:
+        return respuestas, dias, 'Cuéntanos qué cambió para que tu contador pueda ayudarte.'
+    if respuestas['cambios'] == 'no':
+        respuestas['comentario'] = ''
+    return respuestas, dias, ''
+
+
 @login_required
 @require_access('rrhh', 'portal', 'ver')
 def portal_view(request):
@@ -49,30 +75,29 @@ def portal_view(request):
         return redirect_response
     empresa = get_object_or_404(Empresa, pk=empresa_id)
 
+    respuestas = {}
+    error = ''
     if request.method == 'POST':
         mes, ano = _periodo_elegido(request.POST)
         destino = f"{reverse('rrhh:portal')}?{urlencode({'mes': mes, 'ano': ano})}"
-        completo = request.POST.get('mes_completo')
-        cambios = request.POST.get('cambios')
-        comentario = request.POST.get('comentario', '').strip()[:2000]
-        if completo not in ('si', 'no') or cambios not in ('si', 'no'):
-            messages.error(request, 'Responde las dos preguntas para continuar.')
+        trabajadores = trabajadores_del_mes(empresa, mes, ano)
+        respuestas, dias, error = _leer_respuestas(request.POST, trabajadores)
+        if not error:
+            args = (empresa, request.user, mes, ano, respuestas['cambios'] == 'si', respuestas['comentario'], dias)
+            if vista_cliente_activa(request):
+                messages.info(request, simular_mes(*args))
+                return redirect(destino)
+            resultado = resolver_mes(*args)
+            if resultado == GENERADA:
+                messages.success(request, 'Liquidación generada. Ya puedes descargarla.')
+            elif resultado == DERIVADA:
+                messages.info(request, 'Se envió a tu contador para que genere la liquidación.')
+            else:
+                messages.info(request, 'Este mes ya está emitido o en revisión.')
             return redirect(destino)
-        hubo_cambios = completo == 'no' or cambios == 'si'
-        if hubo_cambios and not comentario:
-            messages.error(request, 'Cuéntanos qué cambió para poder ayudarte.')
-            return redirect(destino)
-        if vista_cliente_activa(request):
-            messages.info(request, simular_mes(empresa, request.user, mes, ano, hubo_cambios, comentario))
-            return redirect(destino)
-        resultado = resolver_mes(empresa, request.user, mes, ano, hubo_cambios, comentario)
-        if resultado == GENERADA:
-            messages.success(request, 'Listo. Ya puedes descargar las liquidaciones.')
-        elif resultado == DERIVADA:
-            messages.info(request, 'Tu contador recibió la solicitud y preparará las liquidaciones.')
-        return redirect(destino)
+    else:
+        mes, ano = _periodo_elegido(request.GET)
 
-    mes, ano = _periodo_elegido(request.GET)
     pendiente = solicitud_pendiente(empresa, mes, ano)
     anteriores = Liquidacion.objects.filter(contrato__trabajador__empresa=empresa).exclude(
         mes=mes, ano=ano,
@@ -85,7 +110,12 @@ def portal_view(request):
     return render(request, 'rrhh/portal/inicio.html', {
         'empresa': empresa, 'mes': mes, 'ano': ano, 'mes_nombre': MESES[mes],
         'periodos': [{'mes': m, 'ano': a, 'nombre': MESES[m]} for m, a in periodos_disponibles()],
-        'pendiente': pendiente,
+        'pendiente': pendiente, 'respuestas': respuestas, 'error': error,
+        'filas': [{
+            'trabajador': t,
+            'dias': respuestas.get(f'dias_{t.pk}', '30'),
+            'licencia': respuestas.get(f'motivo_{t.pk}') == 'licencia',
+        } for t in trabajadores_del_mes(empresa, mes, ano)],
         'liquidaciones': [] if pendiente else liquidaciones_del_mes(empresa, mes, ano),
         'anteriores': anteriores[:500],
     })

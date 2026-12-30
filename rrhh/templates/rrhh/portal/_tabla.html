@@ -1,10 +1,9 @@
 {% load humanize %}
 <div class="table-responsive"><table class="table align-middle mb-0">
-    <thead><tr>{% if con_mes %}<th>Mes</th>{% endif %}<th>Trabajador</th><th class="text-end">Líquido</th><th></th></tr></thead>
+    <thead><tr><th>Trabajador</th><th class="text-end">Líquido</th><th></th></tr></thead>
     <tbody>
     {% for liq in lista %}
-    <tr>{% if con_mes %}<td>{{ liq.mes|stringformat:"02d" }}/{{ liq.ano|stringformat:"d" }}</td>{% endif %}
-        <td>{{ liq.contrato.trabajador.nombre_completo }}</td>
+    <tr><td>{% if con_mes %}<strong class="d-block">{{ liq.mes|stringformat:"02d" }}/{{ liq.ano|stringformat:"d" }}</strong>{% endif %}{{ liq.contrato.trabajador.nombre_completo }}</td>
         <td class="text-end">${{ liq.sueldo_liquido|intcomma }}</td>
         <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'rrhh:portal_pdf' liq.pk %}" target="_blank" aria-label="Descargar PDF de {{ liq.contrato.trabajador.nombre_completo }}">PDF</a></td></tr>
     {% endfor %}

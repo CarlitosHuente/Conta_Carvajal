@@ -116,9 +116,36 @@ def _derivar(empresa, usuario, mes, ano, motivos, comentario):
     return DERIVADA
 
 
-def resolver_mes(empresa, usuario, mes, ano, hubo_cambios, comentario=''):
+def trabajadores_del_mes(empresa, mes, ano):
+    unicos = {c.trabajador_id: c.trabajador for c in _contratos_del_mes(empresa, mes, ano)}
+    return sorted(unicos.values(), key=lambda t: (t.apellido_paterno, t.nombres))
+
+
+def _motivos_por_dias(contratos, dias):
+    """Una ausencia sin pago la calcula el sistema; una licencia o un mes sin días la ve el contador."""
+    motivos = []
+    for contrato in contratos:
+        trabajados, licencia = dias.get(contrato.trabajador_id, (30, False))
+        nombre = contrato.trabajador.nombre_completo
+        if trabajados < 30 and licencia:
+            motivos.append(f'{nombre}: trabajó {trabajados} días y tuvo licencia médica o maternal.')
+        elif trabajados <= 0:
+            motivos.append(f'{nombre}: no trabajó ningún día.')
+    return motivos
+
+
+def _resumen_ausencias(contratos, dias):
+    return [
+        f'{c.trabajador.nombre_completo}: trabajó {dias[c.trabajador_id][0]} días por ausencia sin pago.'
+        for c in contratos
+        if 0 < dias.get(c.trabajador_id, (30, False))[0] < 30 and not dias[c.trabajador_id][1]
+    ]
+
+
+def resolver_mes(empresa, usuario, mes, ano, hubo_cambios, comentario='', dias=None):
     """
     Genera todas las liquidaciones del mes o deriva el mes completo al contador.
+    `dias` lleva {trabajador_id: (días trabajados de 30, tuvo licencia)} de quienes no completaron el mes.
     Nunca reemplaza liquidaciones ya emitidas.
     """
     with transaction.atomic():
@@ -126,27 +153,34 @@ def resolver_mes(empresa, usuario, mes, ano, hubo_cambios, comentario=''):
         Empresa.objects.select_for_update().get(pk=empresa.pk)
         if liquidaciones_del_mes(empresa, mes, ano).exists() or solicitud_pendiente(empresa, mes, ano):
             return SIN_CAMBIOS
-        if hubo_cambios:
-            return _derivar(empresa, usuario, mes, ano, ['El cliente informó cambios en el mes.'], comentario)
+        dias = dias or {}
         contratos = _contratos_del_mes(empresa, mes, ano)
-        motivos = motivos_de_derivacion(empresa, contratos, mes, ano)
+        ausencias = _resumen_ausencias(contratos, dias)
+        motivos = _motivos_por_dias(contratos, dias)
+        if hubo_cambios:
+            motivos.insert(0, 'El cliente informó cambios en el mes.')
+        else:
+            motivos += motivos_de_derivacion(empresa, contratos, mes, ano)
         if motivos:
-            return _derivar(empresa, usuario, mes, ano, motivos, comentario)
+            return _derivar(empresa, usuario, mes, ano, motivos + ausencias, comentario)
         try:
             with transaction.atomic():
                 for contrato in contratos:
-                    NovedadMensual.objects.get_or_create(trabajador=contrato.trabajador, mes=mes, ano=ano)
+                    novedad, _ = NovedadMensual.objects.get_or_create(
+                        trabajador=contrato.trabajador, mes=mes, ano=ano)
+                    novedad.dias_ausencia = 30 - dias.get(contrato.trabajador_id, (30, False))[0]
+                    novedad.save()
                     procesar_liquidacion(contrato, mes, ano)
         except Exception as exc:  # un error en un trabajador deshace el mes completo
-            return _derivar(empresa, usuario, mes, ano, [f'No se pudo calcular: {exc}'], comentario)
+            return _derivar(empresa, usuario, mes, ano, [f'No se pudo calcular: {exc}'] + ausencias, comentario)
         transaction.on_commit(lambda: avisar_liquidaciones_listas(empresa, mes, ano))
     return GENERADA
 
 
-def simular_mes(empresa, usuario, mes, ano, hubo_cambios, comentario=''):
+def simular_mes(empresa, usuario, mes, ano, hubo_cambios, comentario='', dias=None):
     """Corre resolver_mes completo y lo deshace: no guarda ni envía nada. Devuelve el texto del resultado."""
     with transaction.atomic():
-        resultado = resolver_mes(empresa, usuario, mes, ano, hubo_cambios, comentario)
+        resultado = resolver_mes(empresa, usuario, mes, ano, hubo_cambios, comentario, dias)
         if resultado == GENERADA:
             lista = ', '.join(
                 f'{liq.contrato.trabajador.nombre_completo} ${liq.sueldo_liquido:,}'.replace(',', '.')
