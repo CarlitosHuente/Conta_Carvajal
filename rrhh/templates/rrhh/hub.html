@@ -24,6 +24,7 @@
                         {% if vista_es_admin %}
                         <a href="{% url 'rrhh:trabajador_create' %}" class="list-group-item list-group-item-action">Nuevo trabajador</a>
                         <a href="{% url 'rrhh:concepto_variable_list' %}" class="list-group-item list-group-item-action">Conceptos variables</a>
+                        <a href="{% url 'rrhh:portal' %}" class="list-group-item list-group-item-action">Portal de liquidaciones (lo que ve el cliente)</a>
                         <a href="{% url 'rrhh:accesos_portal' %}" class="list-group-item list-group-item-action">Acceso del cliente al portal</a>
                         {% endif %}
                     </div>

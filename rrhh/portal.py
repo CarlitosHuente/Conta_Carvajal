@@ -141,3 +141,21 @@ def resolver_mes(empresa, usuario, mes, ano, hubo_cambios, comentario=''):
             return _derivar(empresa, usuario, mes, ano, [f'No se pudo calcular: {exc}'], comentario)
         transaction.on_commit(lambda: avisar_liquidaciones_listas(empresa, mes, ano))
     return GENERADA
+
+
+def simular_mes(empresa, usuario, mes, ano, hubo_cambios, comentario=''):
+    """Corre resolver_mes completo y lo deshace: no guarda ni envía nada. Devuelve el texto del resultado."""
+    with transaction.atomic():
+        resultado = resolver_mes(empresa, usuario, mes, ano, hubo_cambios, comentario)
+        if resultado == GENERADA:
+            lista = ', '.join(
+                f'{liq.contrato.trabajador.nombre_completo} ${liq.sueldo_liquido:,}'.replace(',', '.')
+                for liq in liquidaciones_del_mes(empresa, mes, ano)
+            )
+            texto = f'Se generarían estas liquidaciones: {lista}.'
+        elif resultado == DERIVADA:
+            texto = 'Te llegaría una solicitud. ' + ' '.join(solicitud_pendiente(empresa, mes, ano).motivos)
+        else:
+            texto = 'Ese mes ya está emitido o en revisión.'
+        transaction.set_rollback(True)
+    return f'Simulación, no se guardó nada. {texto}'

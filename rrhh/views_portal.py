@@ -22,7 +22,8 @@ from .correos import avisar_liquidaciones_listas, enviar_acceso
 from .libro_remuneraciones import MESES
 from .models import Liquidacion, SolicitudLiquidacion
 from .portal import (
-    DERIVADA, GENERADA, liquidaciones_del_mes, periodos_disponibles, resolver_mes, solicitud_pendiente,
+    DERIVADA, GENERADA, liquidaciones_del_mes, periodos_disponibles, resolver_mes, simular_mes,
+    solicitud_pendiente,
 )
 from .views import _respuesta_si_no_admin, render_liquidacion_pdf
 
@@ -51,9 +52,6 @@ def portal_view(request):
     if request.method == 'POST':
         mes, ano = _periodo_elegido(request.POST)
         destino = f"{reverse('rrhh:portal')}?{urlencode({'mes': mes, 'ano': ano})}"
-        if vista_cliente_activa(request):
-            messages.info(request, 'Estás en vista cliente: no se generó nada.')
-            return redirect(destino)
         completo = request.POST.get('mes_completo')
         cambios = request.POST.get('cambios')
         comentario = request.POST.get('comentario', '').strip()[:2000]
@@ -63,6 +61,9 @@ def portal_view(request):
         hubo_cambios = completo == 'no' or cambios == 'si'
         if hubo_cambios and not comentario:
             messages.error(request, 'Cuéntanos qué cambió para poder ayudarte.')
+            return redirect(destino)
+        if vista_cliente_activa(request):
+            messages.info(request, simular_mes(empresa, request.user, mes, ano, hubo_cambios, comentario))
             return redirect(destino)
         resultado = resolver_mes(empresa, request.user, mes, ano, hubo_cambios, comentario)
         if resultado == GENERADA:
