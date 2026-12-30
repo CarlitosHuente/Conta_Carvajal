@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load humanize %}
 
-{% block title %}Liquidación de {{ liquidacion.contrato.trabajador.nombre_completo }}{% endblock %}
+{% block title %}{{ liquidacion.nombre_archivo }}{% endblock %}
 
 {% block content %}
 <div class="container">

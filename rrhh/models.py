@@ -3,6 +3,7 @@
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
+from django.utils.text import slugify
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.contrib.auth.models import User
@@ -192,6 +193,14 @@ class Liquidacion(models.Model):
 
     def __str__(self):
         return f"Liquidación de {self.contrato.trabajador.nombre_completo} para {self.mes}/{self.ano}"
+
+    @property
+    def nombre_archivo(self):
+        """Nombre sugerido al guardar el PDF, ej: Liquidacion_2026-11_Ana_Perez."""
+        trabajador = self.contrato.trabajador
+        primer_nombre = (trabajador.nombres.split() or [''])[0]
+        persona = slugify(f'{primer_nombre} {trabajador.apellido_paterno}').replace('-', ' ').title().replace(' ', '_')
+        return f'Liquidacion_{self.ano}-{self.mes:02d}_{persona}'
 
 class ItemLiquidacion(models.Model):
     # ... (sin cambios) ...

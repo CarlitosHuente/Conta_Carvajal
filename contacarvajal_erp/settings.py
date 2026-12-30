@@ -6,6 +6,9 @@ from pathlib import Path
 import os
 import sys
 
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
 
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -14,7 +17,22 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # --- SECTOR SEGURIDAD (LOCAL vs PRODUCCIÓN) ---
 IN_PRODUCTION = '/home/contaca3' in str(BASE_DIR)
 
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'django-insecure-iii7&h+qe76kz0ek=i$dii1rf=9p-9o65%1o2d0yxjugv1%-4%')
+# Las claves viven en secretos.env, que está en el servidor y nunca se sube a git.
+# Ver secretos.env.ejemplo.
+load_dotenv(BASE_DIR / 'secretos.env')
+
+
+def _secreto(nombre, valor_local=''):
+    """Lee una clave del entorno. En producción es obligatoria; en local usa un valor de prueba."""
+    valor = os.environ.get(nombre, '')
+    if valor:
+        return valor
+    if IN_PRODUCTION:
+        raise ImproperlyConfigured(f'Falta {nombre} en secretos.env.')
+    return valor_local
+
+
+SECRET_KEY = _secreto('DJANGO_SECRET_KEY', 'clave-solo-para-desarrollo-local')
 
 DEBUG = not IN_PRODUCTION
 
@@ -95,9 +113,9 @@ if IN_PRODUCTION:
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.mysql',
-            'NAME': 'contaca3_erp',       # <--- PON AQUÍ EL NOMBRE DE LA BD QUE CREASTE
-            'USER': 'contaca3_carvajal',   # <--- PON AQUÍ EL USUARIO QUE CREASTE
-            'PASSWORD': 'Carvajal.21',  # <--- PON AQUÍ LA CONTRASEÑA
+            'NAME': os.environ.get('DB_NAME', 'contaca3_erp'),
+            'USER': os.environ.get('DB_USER', 'contaca3_carvajal'),
+            'PASSWORD': _secreto('DB_PASSWORD'),
             'HOST': 'localhost',
             'PORT': '3306',
         }

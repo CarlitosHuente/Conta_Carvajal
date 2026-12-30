@@ -88,7 +88,11 @@ class PermisoAccesoUsuario(models.Model):
 def crear_usuario_cliente(sender, instance, created, **kwargs):
     if created:
         username = instance.rut.replace(".", "").replace("-", "").lower()
-        user, _ = User.objects.get_or_create(username=username, email=instance.correo_contacto)
-        user.set_password(username) 
-        user.save()
-        PerfilUsuario.objects.get_or_create(user=user, rol='cliente', empresa=instance)
+        # Sin clave utilizable: nadie entra hasta que el administrador le asigne una.
+        user, creado = User.objects.get_or_create(
+            username=username, defaults={'email': instance.correo_contacto},
+        )
+        if creado:
+            user.set_unusable_password()
+            user.save(update_fields=['password'])
+        PerfilUsuario.objects.get_or_create(user=user, defaults={'rol': 'cliente', 'empresa': instance})

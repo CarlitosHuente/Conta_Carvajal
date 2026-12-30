@@ -40,11 +40,11 @@ def calcular_impuesto_unico(base_tributable, utm):
     elif factor <= 120:
         rebaja = 17.80 * utm
         return max(0, round((base_tributable * 0.304) - float(rebaja)))
-    elif factor <= 150:
+    elif factor <= 310:
         rebaja = 23.32 * utm
         return max(0, round((base_tributable * 0.35) - float(rebaja)))
     else:
-        rebaja = 30.82 * utm
+        rebaja = 38.82 * utm
         return max(0, round((base_tributable * 0.40) - float(rebaja)))
 
 def _es_descuento_legal(nombre):
@@ -68,10 +68,14 @@ def procesar_liquidacion(contrato, mes, ano, reemplazar_manual=False):
     liq_manual = Liquidacion.objects.filter(contrato=contrato, mes=mes, ano=ano, manual=True).first()
     if liq_manual and not reemplazar_manual:
         return liq_manual
-    # 1. Búsqueda de Indicadores (Con fallback a la herencia más cercana)
-    indicador = IndicadorEconomico.objects.filter(ano__lte=ano, mes__lte=mes).order_by('-ano', '-mes').first()
+    # 1. Indicadores del mes exacto. UF, UTM y topes cambian todos los meses: usar los de otro
+    # período daría una liquidación incorrecta sin que nadie lo note.
+    indicador = IndicadorEconomico.objects.filter(ano=ano, mes=mes).first()
     if not indicador:
-        raise ValueError("No existen indicadores económicos base para calcular la liquidación.")
+        raise ValueError(
+            f"Faltan los indicadores económicos de {mes:02d}/{ano}. "
+            "Cárgalos en Indicadores económicos y vuelve a procesar."
+        )
 
     uf = float(indicador.uf)
     utm = float(indicador.utm)
@@ -122,15 +126,20 @@ def procesar_liquidacion(contrato, mes, ano, reemplazar_manual=False):
     # Base del 25%: total_imponible acumulado hasta aquí (sueldo prop., bono brutif., ítems imponibles).
     # Tope mensual: (4,75 × sueldo_mínimo del indicador económico usado) / 12. Ese sueldo_mínimo es el
     # valor cargado en IndicadorEconomico para la fila seleccionada (misma que UF/UTM del cálculo).
+    # Con días de licencia, la gratificación se paga en proporción a los días sin licencia, porque el
+    # subsidio ya la incluye (DT, Ord. 4930/60 de 2013). Las ausencias no reducen el tope (Ord. 5623 de 2017).
+    dias_licencia = min(30, max(0, novedad.dias_licencia)) if novedad else 0
+    proporcion_gratificacion = (30 - dias_licencia) / 30
     if contrato.tipo_gratificacion == 'LEGAL':
-        tope_gratificacion = round((indicador.sueldo_minimo * 4.75) / 12)
+        tope_gratificacion = round((indicador.sueldo_minimo * 4.75) / 12 * proporcion_gratificacion)
         gratificacion = round(total_imponible * 0.25)
         gratificacion_final = min(gratificacion, tope_gratificacion)
         items_a_guardar.append(('Gratificación Legal (Art. 50)', gratificacion_final, 'HABER', True))
         total_imponible += gratificacion_final
     elif contrato.tipo_gratificacion == 'FIJA' and contrato.monto_gratificacion_fija > 0:
-        items_a_guardar.append(('Gratificación Fija', contrato.monto_gratificacion_fija, 'HABER', True))
-        total_imponible += contrato.monto_gratificacion_fija
+        gratificacion_fija = round(contrato.monto_gratificacion_fija * proporcion_gratificacion)
+        items_a_guardar.append(('Gratificación Fija', gratificacion_fija, 'HABER', True))
+        total_imponible += gratificacion_fija
 
     # E. No Imponibles Base (Colación y Movilización Proporcional)
     if contrato.colacion > 0:
