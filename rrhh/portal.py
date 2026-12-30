@@ -3,13 +3,12 @@
 import calendar
 from datetime import date
 
-from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Q
 
 from core.models import Empresa
 
+from .correos import avisar_contador, avisar_liquidaciones_listas
 from .models import (
     Contrato, IndicadorEconomico, Liquidacion, NovedadMensual, SolicitudLiquidacion,
 )
@@ -25,9 +24,12 @@ def mes_anterior(mes, ano):
 
 
 def periodos_disponibles(hoy=None):
-    """El cliente solo trabaja con el mes en curso y el anterior."""
+    """Mes en curso y los 11 anteriores, del más nuevo al más antiguo."""
     hoy = hoy or date.today()
-    return [(hoy.month, hoy.year), mes_anterior(hoy.month, hoy.year)]
+    periodos = [(hoy.month, hoy.year)]
+    while len(periodos) < 12:
+        periodos.append(mes_anterior(*periodos[-1]))
+    return periodos
 
 
 def liquidaciones_del_mes(empresa, mes, ano):
@@ -91,6 +93,11 @@ def motivos_de_derivacion(empresa, contratos, mes, ano):
             Q(ano__lt=ano) | Q(ano=ano, mes__lt=mes)
         ).exists():
             motivos.append(f'{nombre}: es su primera liquidación en el sistema.')
+        # Se calcula con la ficha de hoy, que puede ser distinta a la de un mes antiguo.
+        if Liquidacion.objects.filter(contrato=contrato).filter(
+            Q(ano__gt=ano) | Q(ano=ano, mes__gt=mes)
+        ).exists():
+            motivos.append(f'{nombre}: ya tiene liquidaciones de meses posteriores.')
         novedad = NovedadMensual.objects.filter(trabajador=trabajador, mes=mes, ano=ano).first()
         if novedad and _tiene_variacion(novedad):
             motivos.append(f'{nombre}: ya tiene novedades registradas en el mes.')
@@ -105,19 +112,8 @@ def _derivar(empresa, usuario, mes, ano, motivos, comentario):
     solicitud = SolicitudLiquidacion.objects.create(
         empresa=empresa, creada_por=usuario, mes=mes, ano=ano, motivos=motivos, comentario=comentario,
     )
-    transaction.on_commit(lambda: _avisar(solicitud))
+    transaction.on_commit(lambda: avisar_contador(solicitud))
     return DERIVADA
-
-
-def _avisar(solicitud):
-    """Correo opcional al contador. Sin nombres ni montos: el detalle se ve dentro de la app."""
-    if not settings.AVISOS_EMAIL:
-        return
-    send_mail(
-        f'Solicitud de liquidación: {solicitud.empresa.razon_social} {solicitud.mes:02d}/{solicitud.ano}',
-        'Un cliente necesita ayuda con sus liquidaciones.\n\nRevísala en https://contacarvajal.cl/rrhh/solicitudes/',
-        settings.DEFAULT_FROM_EMAIL, [settings.AVISOS_EMAIL], fail_silently=True,
-    )
 
 
 def resolver_mes(empresa, usuario, mes, ano, hubo_cambios, comentario=''):
@@ -143,4 +139,5 @@ def resolver_mes(empresa, usuario, mes, ano, hubo_cambios, comentario=''):
                     procesar_liquidacion(contrato, mes, ano)
         except Exception as exc:  # un error en un trabajador deshace el mes completo
             return _derivar(empresa, usuario, mes, ano, [f'No se pudo calcular: {exc}'], comentario)
+        transaction.on_commit(lambda: avisar_liquidaciones_listas(empresa, mes, ano))
     return GENERADA

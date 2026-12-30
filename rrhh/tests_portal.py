@@ -147,12 +147,45 @@ class PortalTests(PortalBase):
         for nombre in ('solicitudes', 'accesos_portal'):
             self.assertEqual(self.client.get(reverse(f'rrhh:{nombre}')).status_code, 403)
 
-    @override_settings(AVISOS_EMAIL='contador@example.com')
-    def test_aviso_por_correo(self):
+    @override_settings(AVISOS_EMAIL='contador@example.com', CORREO_ACTIVO=True)
+    def test_aviso_al_contador(self):
         with self.captureOnCommitCallbacks(execute=True):
             self.enviar(cambios='si', comentario='secreto')
         self.assertEqual(len(mail.outbox), 1)
         self.assertNotIn('secreto', mail.outbox[0].body)
+
+
+    @override_settings(CORREO_ACTIVO=True)
+    def test_correo_al_cliente_cuando_estan_listas(self):
+        User.objects.filter(pk=self.user.pk).update(email='cliente@example.com')
+        otro = self.dar_acceso(self.otra)
+        User.objects.filter(pk=otro.pk).update(email='otro@example.com')
+        with self.captureOnCommitCallbacks(execute=True):
+            self.enviar()
+        self.assertEqual([m.to for m in mail.outbox], [['cliente@example.com']])
+        self.assertNotIn('Muñoz', mail.outbox[0].body)
+
+    def test_sin_correo_configurado_no_envia(self):
+        User.objects.filter(pk=self.user.pk).update(email='cliente@example.com')
+        with self.captureOnCommitCallbacks(execute=True):
+            self.enviar()
+        self.assertTrue(self.noviembre().exists())
+        self.assertEqual(mail.outbox, [])
+
+    def test_mes_antiguo_con_liquidaciones_posteriores_deriva(self):
+        self.crear_indicador(12, 2026)
+        procesar_liquidacion(self.contrato, 12, 2026)
+        self.enviar()
+        self.assertDerivada('meses posteriores')
+
+    def test_elegir_mes(self):
+        respuesta = self.client.get(URL, {'periodo': '2026-10'})
+        self.assertEqual((respuesta.context['mes'], respuesta.context['ano']), (10, 2026))
+        self.assertEqual(self.client.get(URL, {'periodo': 'x'}).context['mes'], 11)
+
+    def test_doce_meses_disponibles(self):
+        periodos = portal.periodos_disponibles(date(2026, 3, 5))
+        self.assertEqual((len(periodos), periodos[0], periodos[-1]), (12, (3, 2026), (4, 2025)))
 
 
 class ContadorTests(PortalBase):
@@ -194,6 +227,17 @@ class ContadorTests(PortalBase):
         self.client.post(reverse('core:toggle_vista_cliente'), {'modo': 'cliente'})
         self.enviar()
         self.assertFalse(self.noviembre().exists())
+
+    @override_settings(CORREO_ACTIVO=True)
+    def test_acceso_se_envia_por_correo(self):
+        self.entrar_admin()
+        url = reverse('rrhh:accesos_portal')
+        datos = {'user_id': self.user.pk, 'accion': 'dar'}
+        self.client.post(url, {**datos, 'email': 'malo'})
+        self.assertEqual(mail.outbox, [])
+        respuesta = self.client.post(url, {**datos, 'email': 'cliente@example.com'})
+        self.assertIn(respuesta.context['enlace'], mail.outbox[0].body)
+        self.assertContains(respuesta, 'por correo')
 
     def test_enlace_de_acceso_crea_clave_una_vez(self):
         PermisoAccesoUsuario.objects.all().delete()

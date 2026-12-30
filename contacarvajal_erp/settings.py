@@ -203,11 +203,17 @@ _ui_glass_default = 'false' if IN_PRODUCTION else 'true'
 UI_GLASS_ENABLED = os.environ.get('UI_GLASS_ENABLED', _ui_glass_default).lower() in ('1', 'true', 'yes')
 UI_GLASS_BLUR = max(0, min(24, int(os.environ.get('UI_GLASS_BLUR', '10'))))
 
-# --- AVISOS POR CORREO (opcional: solo se envían si AVISOS_EMAIL está en secretos.env) ---
-AVISOS_EMAIL = os.environ.get('AVISOS_EMAIL', '')
-DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'avisos@contacarvajal.cl')
-EMAIL_HOST = os.environ.get('EMAIL_HOST', 'localhost')
+# --- CORREOS (opcional: solo se envían si EMAIL_PASSWORD está en secretos.env) ---
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'certiweb.hostchile.cl')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '465'))
+EMAIL_USE_SSL = EMAIL_PORT == 465
+EMAIL_USE_TLS = EMAIL_PORT == 587
+EMAIL_HOST_USER = os.environ.get('EMAIL_USER', 'avisos@contacarvajal.cl')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_PASSWORD', '')
 EMAIL_TIMEOUT = 5
+DEFAULT_FROM_EMAIL = f'ContaCarvajal <{EMAIL_HOST_USER}>'
+CORREO_ACTIVO = bool(EMAIL_HOST_PASSWORD)
+AVISOS_EMAIL = os.environ.get('AVISOS_EMAIL', '')  # recibe las solicitudes de los clientes
 
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'core:home'

@@ -3,6 +3,8 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.tokens import default_token_generator
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -16,6 +18,7 @@ from core.models import Empresa, PerfilUsuario, PermisoAccesoUsuario
 from core.permissions import ensure_empresa_operativa, require_access
 from core.vista import limpiar_vista_cliente, vista_cliente_activa
 
+from .correos import avisar_liquidaciones_listas, enviar_acceso
 from .libro_remuneraciones import MESES
 from .models import Liquidacion, SolicitudLiquidacion
 from .portal import (
@@ -27,7 +30,11 @@ from .views import _respuesta_si_no_admin, render_liquidacion_pdf
 def _periodo_elegido(datos):
     disponibles = periodos_disponibles()
     try:
-        periodo = (int(datos.get('mes')), int(datos.get('ano')))
+        if datos.get('periodo'):
+            ano, mes = datos['periodo'].split('-')
+        else:
+            mes, ano = datos.get('mes'), datos.get('ano')
+        periodo = (int(mes), int(ano))
     except (TypeError, ValueError):
         return disponibles[0]
     return periodo if periodo in disponibles else disponibles[0]
@@ -79,7 +86,7 @@ def portal_view(request):
         'periodos': [{'mes': m, 'ano': a, 'nombre': MESES[m]} for m, a in periodos_disponibles()],
         'pendiente': pendiente,
         'liquidaciones': [] if pendiente else liquidaciones_del_mes(empresa, mes, ano),
-        'anteriores': anteriores[:60],
+        'anteriores': anteriores[:500],
     })
 
 
@@ -135,6 +142,7 @@ def solicitud_resolver_view(request, pk):
     solicitud.estado = SolicitudLiquidacion.RESUELTA
     solicitud.resuelta_en = timezone.now()
     solicitud.save(update_fields=['estado', 'resuelta_en'])
+    avisar_liquidaciones_listas(solicitud.empresa, solicitud.mes, solicitud.ano)
     messages.success(request, 'Solicitud resuelta. El cliente ya puede descargar las liquidaciones.')
     return redirect('rrhh:solicitudes')
 
@@ -154,6 +162,7 @@ def accesos_portal_view(request):
     ).select_related('user')
 
     enlace = usuario_enlace = ''
+    correo_enviado = False
     if request.method == 'POST':
         user = get_object_or_404(perfiles, user_id=request.POST.get('user_id')).user
         permiso = {'user': user, 'empresa': empresa, 'modulo': 'rrhh', 'submodulo': 'portal', 'accion': 'ver'}
@@ -161,19 +170,30 @@ def accesos_portal_view(request):
             PermisoAccesoUsuario.objects.filter(**permiso).delete()
             messages.success(request, f'{user.username} ya no tiene acceso al portal.')
             return redirect('rrhh:accesos_portal')
+        email = request.POST.get('email', '').strip()
+        try:
+            if email:
+                validate_email(email)
+        except ValidationError:
+            messages.error(request, 'Revisa el correo del cliente: no es válido.')
+            return redirect('rrhh:accesos_portal')
         with transaction.atomic():
             PermisoAccesoUsuario.objects.update_or_create(**permiso, defaults={'permitido': True})
+            user.email = email
+            user.save(update_fields=['email'])
         enlace = request.build_absolute_uri(reverse('crear_clave', kwargs={
             'uidb64': urlsafe_base64_encode(force_bytes(user.pk)),
             'token': default_token_generator.make_token(user),
         }))
         usuario_enlace = user.username
+        correo_enviado = enviar_acceso(user, empresa, enlace)
 
     con_permiso = set(PermisoAccesoUsuario.objects.filter(
         empresa=empresa, modulo='rrhh', submodulo='portal', accion='ver', permitido=True,
     ).values_list('user_id', flat=True))
     return render(request, 'rrhh/portal/accesos.html', {
         'empresa': empresa, 'enlace': enlace, 'usuario_enlace': usuario_enlace,
+        'correo_enviado': correo_enviado,
         'usuarios': [{
             'user': p.user, 'activo': p.user_id in con_permiso, 'tiene_clave': p.user.has_usable_password(),
         } for p in perfiles],

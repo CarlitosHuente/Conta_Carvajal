@@ -4,12 +4,15 @@
 {% block content %}
 <div class="container" style="max-width: 760px;">
     <h1 class="h3 mb-1">Liquidaciones de {{ empresa.razon_social }}</h1>
-    <div class="btn-group my-3" role="group" aria-label="Mes">
-        {% for p in periodos %}
-        <a class="btn {% if p.mes == mes and p.ano == ano %}btn-primary{% else %}btn-outline-primary{% endif %}"
-           href="?mes={{ p.mes }}&ano={{ p.ano }}">{{ p.nombre }} {{ p.ano }}</a>
-        {% endfor %}
-    </div>
+    <form method="get" class="d-flex align-items-center gap-2 my-3">
+        <label for="periodo" class="fw-bold">Mes</label>
+        <select class="form-select w-auto" id="periodo" name="periodo" onchange="this.form.submit()">
+            {% for p in periodos %}
+            <option value="{{ p.ano|stringformat:'d' }}-{{ p.mes }}"{% if p.mes == mes and p.ano == ano %} selected{% endif %}>{{ p.nombre }} {{ p.ano|stringformat:'d' }}</option>
+            {% endfor %}
+        </select>
+        <noscript><button class="btn btn-outline-primary">Ver</button></noscript>
+    </form>
 
     <div class="card shadow-sm mb-4"><div class="card-body">
     {% if pendiente %}
@@ -19,10 +22,10 @@
         <h2 class="h5">Liquidaciones de {{ mes_nombre|lower }}</h2>
         {% include "rrhh/portal/_tabla.html" with lista=liquidaciones %}
     {% else %}
-        <h2 class="h5 mb-3">Genera las liquidaciones de {{ mes_nombre|lower }}</h2>
+        <h2 class="h5 mb-3">Genera las liquidaciones de {{ mes_nombre|lower }} {{ ano|stringformat:'d' }}</h2>
         <form method="post">
             {% csrf_token %}
-            <input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ano" value="{{ ano }}">
+            <input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ano" value="{{ ano|stringformat:'d' }}">
             <fieldset class="mb-4">
                 <legend class="fs-6 fw-bold">1. ¿Todos trabajaron el mes completo?</legend>
                 <p class="text-muted small mb-2">Responde «No» si alguien faltó, tuvo licencia, entró o se fue durante el mes.</p>
