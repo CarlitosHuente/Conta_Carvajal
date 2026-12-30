@@ -29,7 +29,7 @@
                     <form action="{% url 'contabilidad:f29_guardar' %}" method="POST">
                         {% csrf_token %}
                         <!-- Enviamos la ruta oculta para que la vista Python sepa qué archivo eliminar -->
-                        <input type="hidden" name="ruta_absoluta" value="{{ ruta_absoluta }}">
+                        <input type="hidden" name="token_pdf" value="{{ token_pdf }}">
                         
                         <div class="mb-3">
                             <label class="form-label fw-bold">Empresa Correspondiente</label>

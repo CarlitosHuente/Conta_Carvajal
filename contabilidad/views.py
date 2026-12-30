@@ -117,7 +117,7 @@ def f29_subir_view(request):
 
         context = {
             'url_pdf': url_pdf,
-            'ruta_absoluta': ruta_absoluta,
+            'token_pdf': token_pdf,
             'datos': datos_extraidos,
             'codigos_lista': codigos_para_template,
             'empresas': empresas,
@@ -133,7 +133,8 @@ def f29_guardar_view(request):
         mes = request.POST.get('mes')
         ano = request.POST.get('ano')
         folio = request.POST.get('folio')
-        ruta_absoluta = request.POST.get('ruta_absoluta')
+        if request.user.perfil.rol != 'admin' and str(request.user.perfil.empresa_id) != str(empresa_id):
+            raise Http404('Empresa no encontrada')
         
         # VALIDACIÓN CRÍTICA: Evitar folios duplicados
         if folio:
@@ -188,8 +189,11 @@ def f29_guardar_view(request):
         declaracion.save()
 
         # 5. MAGIA: Eliminamos el PDF temporal para ahorrar espacio
-        if ruta_absoluta and os.path.exists(ruta_absoluta):
-            os.remove(ruta_absoluta)
+        # La ruta viene firmada: el navegador nunca elige qué archivo se borra.
+        try:
+            os.remove(_ruta_pdf_temporal_segura(signing.loads(request.POST.get('token_pdf', ''))['f']))
+        except (signing.BadSignature, Http404):
+            pass
             
         messages.success(request, '¡F29 procesado exitosamente! Los datos se guardaron y el PDF temporal se eliminó.')
         return redirect('contabilidad:f29_lista')
