@@ -22,7 +22,7 @@ from .correos import avisar_liquidaciones_listas, enviar_acceso
 from .libro_remuneraciones import MESES
 from .models import Liquidacion, SolicitudLiquidacion
 from .portal import (
-    DERIVADA, GENERADA, liquidaciones_del_mes, periodos_disponibles, resolver_mes, simular_mes,
+    DERIVADA, GENERADA, RUT_EMPRESA_PRUEBA, liquidaciones_del_mes, periodos_disponibles, resolver_mes, simular_mes,
     solicitud_pendiente, trabajadores_del_mes,
 )
 from .views import _respuesta_si_no_admin, render_liquidacion_pdf
@@ -84,7 +84,7 @@ def portal_view(request):
         respuestas, dias, error = _leer_respuestas(request.POST, trabajadores)
         if not error:
             args = (empresa, request.user, mes, ano, respuestas['cambios'] == 'si', respuestas['comentario'], dias)
-            if vista_cliente_activa(request):
+            if vista_cliente_activa(request) and empresa.rut != RUT_EMPRESA_PRUEBA:
                 messages.info(request, simular_mes(*args))
                 return redirect(destino)
             resultado = resolver_mes(*args)

@@ -18,6 +18,9 @@ GENERADA = 'generada'
 DERIVADA = 'derivada'
 SIN_CAMBIOS = 'sin_cambios'
 
+# Empresa ficticia: en ella la vista cliente genera de verdad en vez de simular.
+RUT_EMPRESA_PRUEBA = '99999999-9'
+
 
 def mes_anterior(mes, ano):
     return (12, ano - 1) if mes == 1 else (mes - 1, ano)
