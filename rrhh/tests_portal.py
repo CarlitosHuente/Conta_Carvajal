@@ -222,11 +222,24 @@ class ContadorTests(PortalBase):
         self.client.force_login(User.objects.get(username='admin'))
         self.client.get(reverse('core:seleccionar_empresa', args=[self.empresa.pk]))
 
-    def test_vista_cliente_no_genera(self):
+    @override_settings(CORREO_ACTIVO=True, AVISOS_EMAIL='contador@example.com')
+    def test_vista_cliente_simula_sin_guardar(self):
+        User.objects.filter(pk=self.user.pk).update(email='cliente@example.com')
         self.entrar_admin()
         self.client.post(reverse('core:toggle_vista_cliente'), {'modo': 'cliente'})
-        self.enviar()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertContains(self.enviar(), 'Se generarían estas liquidaciones: María José Muñoz Soto $')
+            self.assertContains(self.enviar(cambios='si', comentario='x'), 'Te llegaría una solicitud')
         self.assertFalse(self.noviembre().exists())
+        self.assertFalse(SolicitudLiquidacion.objects.exists())
+        self.assertFalse(NovedadMensual.objects.filter(mes=11).exists())
+        self.assertEqual(mail.outbox, [])
+
+    def test_contador_llega_al_portal_desde_rrhh(self):
+        self.entrar_admin()
+        self.assertContains(self.client.get('/rrhh/'), f'href="{URL}"')
+        self.enviar()
+        self.assertTrue(self.noviembre().exists())
 
     @override_settings(CORREO_ACTIVO=True)
     def test_acceso_se_envia_por_correo(self):
