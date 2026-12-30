@@ -23,27 +23,44 @@
         {% include "rrhh/portal/_tabla.html" with lista=liquidaciones %}
     {% else %}
         <h2 class="h5 mb-3">Genera las liquidaciones de {{ mes_nombre|lower }} {{ ano|stringformat:'d' }}</h2>
-        <form method="post">
+        <form method="post" id="form_portal">
             {% csrf_token %}
             <input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ano" value="{{ ano|stringformat:'d' }}">
             <fieldset class="mb-4">
                 <legend class="fs-6 fw-bold">1. ¿Todos trabajaron el mes completo?</legend>
-                <p class="text-muted small mb-2">Responde «No» si alguien faltó, tuvo licencia, entró o se fue durante el mes.</p>
-                <div class="form-check"><input class="form-check-input" type="radio" name="mes_completo" id="completo_si" value="si" required><label class="form-check-label" for="completo_si">Sí</label></div>
-                <div class="form-check"><input class="form-check-input" type="radio" name="mes_completo" id="completo_no" value="no"><label class="form-check-label" for="completo_no">No</label></div>
+                <div class="form-check"><input class="form-check-input" type="radio" name="mes_completo" id="completo_si" value="si" required{% if respuestas.mes_completo == 'si' %} checked{% endif %}><label class="form-check-label" for="completo_si">Sí</label></div>
+                <div class="form-check"><input class="form-check-input" type="radio" name="mes_completo" id="completo_no" value="no"{% if respuestas.mes_completo == 'no' %} checked{% endif %}><label class="form-check-label" for="completo_no">No, alguien faltó</label></div>
+                <div class="mt-3" id="bloque_dias">
+                    <p class="text-muted small mb-2">Escribe los días trabajados de cada persona. El mes completo son 30 días y las vacaciones cuentan como trabajadas.</p>
+                    {% for f in filas %}
+                    <div class="border rounded p-3 mb-2" data-fila>
+                        <div class="d-flex justify-content-between align-items-center gap-3">
+                            <label for="dias_{{ f.trabajador.pk|stringformat:'d' }}">{{ f.trabajador.nombre_completo }}</label>
+                            <input class="form-control text-end" style="width: 5.5rem;" type="number" inputmode="numeric" min="0" max="30" step="1" data-dias
+                                   name="dias_{{ f.trabajador.pk|stringformat:'d' }}" id="dias_{{ f.trabajador.pk|stringformat:'d' }}" value="{{ f.dias }}">
+                        </div>
+                        <select class="form-select mt-2" data-motivo name="motivo_{{ f.trabajador.pk|stringformat:'d' }}" aria-label="Motivo de {{ f.trabajador.nombre_completo }}">
+                            <option value="ausencia">Faltó sin pago</option>
+                            <option value="licencia"{% if f.licencia %} selected{% endif %}>Licencia médica o maternal</option>
+                        </select>
+                    </div>
+                    {% endfor %}
+                </div>
             </fieldset>
             <fieldset class="mb-4">
-                <legend class="fs-6 fw-bold">2. ¿Hubo algún pago, descuento o cambio distinto al mes anterior?</legend>
-                <p class="text-muted small mb-2">Por ejemplo: horas extra, bonos, comisiones, anticipos o un cambio de sueldo, AFP o plan de salud.</p>
-                <div class="form-check"><input class="form-check-input" type="radio" name="cambios" id="cambios_no" value="no" required><label class="form-check-label" for="cambios_no">No, todo sigue igual</label></div>
-                <div class="form-check"><input class="form-check-input" type="radio" name="cambios" id="cambios_si" value="si"><label class="form-check-label" for="cambios_si">Sí</label></div>
+                <legend class="fs-6 fw-bold">2. ¿Hubo algo más que cambiara este mes?</legend>
+                <p class="text-muted small mb-2">Por ejemplo: horas extra, bonos, comisiones, anticipos, alguien que entró o se fue, o un cambio de sueldo, AFP o plan de salud.</p>
+                <div class="form-check"><input class="form-check-input" type="radio" name="cambios" id="cambios_no" value="no" required{% if respuestas.cambios == 'no' %} checked{% endif %}><label class="form-check-label" for="cambios_no">No</label></div>
+                <div class="form-check"><input class="form-check-input" type="radio" name="cambios" id="cambios_si" value="si"{% if respuestas.cambios == 'si' %} checked{% endif %}><label class="form-check-label" for="cambios_si">Sí</label></div>
+                <div class="mt-3" id="bloque_comentario">
+                    <label class="form-label fw-bold" for="comentario">¿Qué cambió?</label>
+                    <textarea class="form-control" name="comentario" id="comentario" rows="3" maxlength="2000" aria-describedby="ayuda_comentario">{{ respuestas.comentario }}</textarea>
+                    <div class="form-text" id="ayuda_comentario">Indica el trabajador, las fechas y los montos.</div>
+                </div>
             </fieldset>
-            <div class="mb-4">
-                <label class="form-label fw-bold" for="comentario">¿Qué cambió?</label>
-                <textarea class="form-control" name="comentario" id="comentario" rows="3" maxlength="2000" aria-describedby="ayuda_comentario"></textarea>
-                <div class="form-text" id="ayuda_comentario">Complétalo solo si hubo cambios. Indica el trabajador, las fechas y los montos.</div>
-            </div>
-            <button class="btn btn-primary" type="submit">Continuar</button>
+            {% if error %}<div class="alert alert-danger" role="alert" id="error_portal">{{ error }}</div>{% endif %}
+            <div class="alert alert-info" id="aviso_contador" role="status" hidden>Se enviará a tu contador para que genere la liquidación.</div>
+            <button class="btn btn-primary" type="submit" id="continuar">Continuar</button>
         </form>
     {% endif %}
     </div></div>
@@ -53,4 +70,39 @@
     <div class="card shadow-sm"><div class="card-body">{% include "rrhh/portal/_tabla.html" with lista=anteriores con_mes=True %}</div></div>
     {% endif %}
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+    var form = document.getElementById('form_portal');
+    if (!form) return;
+    function marcado(id) { return document.getElementById(id).checked; }
+    function actualizar() {
+        var faltas = marcado('completo_no'), cambios = marcado('cambios_si'), contador = cambios;
+        document.getElementById('bloque_dias').hidden = !faltas;
+        form.querySelectorAll('[data-fila]').forEach(function (fila) {
+            var dias = fila.querySelector('[data-dias]'), motivo = fila.querySelector('[data-motivo]');
+            var incompleto = faltas && dias.value !== '' && Number(dias.value) < 30;
+            dias.disabled = !faltas;
+            dias.required = faltas;
+            motivo.hidden = !incompleto;
+            if (incompleto && (motivo.value === 'licencia' || Number(dias.value) === 0)) contador = true;
+        });
+        var comentario = document.getElementById('comentario');
+        document.getElementById('bloque_comentario').hidden = !cambios;
+        comentario.required = cambios;
+        document.getElementById('aviso_contador').hidden = !contador;
+        document.getElementById('continuar').textContent = contador ? 'Enviar a mi contador' : 'Generar liquidación';
+    }
+    var error = document.getElementById('error_portal');
+    function alCambiar() {
+        if (error) error.hidden = true;
+        actualizar();
+    }
+    form.addEventListener('input', alCambiar);
+    form.addEventListener('change', alCambiar);
+    actualizar();
+    if (error) error.scrollIntoView({block: 'center'});
+})();
+</script>
 {% endblock %}
