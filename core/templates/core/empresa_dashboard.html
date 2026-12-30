@@ -11,7 +11,15 @@
     </div>
 
     <div class="row justify-content-center g-4">
-        {% if empresa_activa.tiene_rrhh %}
+        {% if empresa_activa.tiene_rrhh and permisos_ui.rrhh_portal_ver and not vista_es_admin %}
+        <div class="col-xl-5 col-md-6">
+            <a href="{% url 'rrhh:portal' %}" class="dashboard-card d-block h-100 p-4">
+                <div class="h4 mb-0 fw-bold">Mis liquidaciones</div>
+                <p class="text-muted mt-2 mb-0 small">Genera y descarga las liquidaciones del mes.</p>
+            </a>
+        </div>
+        {% endif %}
+        {% if empresa_activa.tiene_rrhh and permisos_ui.rrhh_menu_visible %}
         <div class="col-xl-5 col-md-6">
             <a href="{% url 'rrhh:hub' %}" class="dashboard-card d-block h-100 p-4">
                 <div class="d-flex align-items-center">

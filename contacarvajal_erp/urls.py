@@ -12,6 +12,10 @@ urlpatterns = [
     path('login/', auth_views.LoginView.as_view(), name='login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
 
+    path('acceso/<uidb64>/<token>/', auth_views.PasswordResetConfirmView.as_view(
+        template_name='registration/crear_clave.html', success_url='/login/',
+    ), name='crear_clave'),
+
     path('admin/', admin.site.urls),
     path('rrhh/', include('rrhh.urls')),
     path('contabilidad/', include('contabilidad.urls')), # <--- Agregamos el nuevo módulo

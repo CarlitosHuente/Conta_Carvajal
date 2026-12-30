@@ -3,11 +3,20 @@
 from django.urls import path
 from . import views
 from . import views_operaciones
+from . import views_portal
 
 app_name = 'rrhh'
 
 urlpatterns = [
     path('', views_operaciones.rrhh_hub_view, name='hub'),
+
+    # Portal de clientes y solicitudes
+    path('portal/', views_portal.portal_view, name='portal'),
+    path('portal/liquidacion/<int:pk>/pdf/', views_portal.portal_pdf_view, name='portal_pdf'),
+    path('portal/accesos/', views_portal.accesos_portal_view, name='accesos_portal'),
+    path('solicitudes/', views_portal.solicitudes_view, name='solicitudes'),
+    path('solicitudes/<int:pk>/abrir/', views_portal.solicitud_abrir_view, name='solicitud_abrir'),
+    path('solicitudes/<int:pk>/resolver/', views_portal.solicitud_resolver_view, name='solicitud_resolver'),
 
     # URLs para Gestión de Empresas
     path('empresas/', views.empresa_list_view, name='empresa_list'),

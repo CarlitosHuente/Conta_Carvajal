@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Crear clave{% endblock %}
+{% block content %}
+<div class="container" style="max-width: 480px;">
+    {% if validlink %}
+    <h1 class="h3">Crea tu clave</h1>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button class="btn btn-primary" type="submit">Guardar clave</button>
+    </form>
+    {% else %}
+    <h1 class="h3">Este enlace ya no sirve</h1>
+    <p>Venció o ya fue usado. Pide uno nuevo a tu contador.</p>
+    {% endif %}
+</div>
+{% endblock %}

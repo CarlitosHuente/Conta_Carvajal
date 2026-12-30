@@ -675,6 +675,10 @@ def liquidacion_pdf_view(request, pk):
     if not empresa_id: return redirect('core:home')
 
     liquidacion = get_object_or_404(Liquidacion, pk=pk, contrato__trabajador__empresa_id=empresa_id)
+    return render_liquidacion_pdf(request, liquidacion)
+
+
+def render_liquidacion_pdf(request, liquidacion):
     haberes_imponibles = liquidacion.items.filter(tipo='HABER', es_imponible=True)
     haberes_no_imponibles = liquidacion.items.filter(tipo='HABER', es_imponible=False)
     descuentos = descuentos_para_presentacion(liquidacion)

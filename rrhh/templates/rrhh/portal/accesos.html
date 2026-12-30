@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Acceso al portal{% endblock %}
+{% block content %}
+<div class="container" style="max-width: 800px;">
+    <h1 class="h3">Acceso al portal de {{ empresa.razon_social }}</h1>
+    <p>El cliente entra con su usuario y crea su propia clave con un enlace que le envías tú.</p>
+    {% if enlace %}
+    <div class="alert alert-success">
+        <p class="mb-2">Envía este enlace a tu cliente. Sirve una vez y vence en 3 días. Su usuario es <strong>{{ usuario_enlace }}</strong>.</p>
+        <input class="form-control" readonly value="{{ enlace }}" aria-label="Enlace de acceso" onclick="this.select()">
+    </div>
+    {% endif %}
+    <table class="table align-middle">
+        <thead><tr><th>Usuario</th><th>Portal</th><th>Clave</th><th></th></tr></thead>
+        <tbody>
+        {% for u in usuarios %}
+        <tr><td>{{ u.user.username }}</td><td>{% if u.activo %}Con acceso{% else %}Sin acceso{% endif %}</td>
+            <td>{% if u.tiene_clave %}Creada{% else %}Sin crear{% endif %}</td>
+            <td class="text-end"><form method="post">{% csrf_token %}<input type="hidden" name="user_id" value="{{ u.user.pk|stringformat:'d' }}">
+                <button class="btn btn-primary btn-sm" name="accion" value="dar">{% if u.activo %}Crear enlace nuevo{% else %}Dar acceso{% endif %}</button>
+                {% if u.activo %}<button class="btn btn-outline-danger btn-sm" name="accion" value="quitar">Quitar acceso</button>{% endif %}
+            </form></td></tr>
+        {% empty %}
+        <tr><td colspan="4">Esta empresa no tiene un usuario de cliente. Créalo en el Panel Técnico.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

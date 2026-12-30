@@ -203,6 +203,12 @@ _ui_glass_default = 'false' if IN_PRODUCTION else 'true'
 UI_GLASS_ENABLED = os.environ.get('UI_GLASS_ENABLED', _ui_glass_default).lower() in ('1', 'true', 'yes')
 UI_GLASS_BLUR = max(0, min(24, int(os.environ.get('UI_GLASS_BLUR', '10'))))
 
+# --- AVISOS POR CORREO (opcional: solo se envían si AVISOS_EMAIL está en secretos.env) ---
+AVISOS_EMAIL = os.environ.get('AVISOS_EMAIL', '')
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'avisos@contacarvajal.cl')
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'localhost')
+EMAIL_TIMEOUT = 5
+
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'core:home'
 LOGOUT_REDIRECT_URL = 'login'

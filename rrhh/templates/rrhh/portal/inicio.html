@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Mis liquidaciones{% endblock %}
+{% block content %}
+<div class="container" style="max-width: 760px;">
+    <h1 class="h3 mb-1">Liquidaciones de {{ empresa.razon_social }}</h1>
+    <div class="btn-group my-3" role="group" aria-label="Mes">
+        {% for p in periodos %}
+        <a class="btn {% if p.mes == mes and p.ano == ano %}btn-primary{% else %}btn-outline-primary{% endif %}"
+           href="?mes={{ p.mes }}&ano={{ p.ano }}">{{ p.nombre }} {{ p.ano }}</a>
+        {% endfor %}
+    </div>
+
+    <div class="card shadow-sm mb-4"><div class="card-body">
+    {% if pendiente %}
+        <h2 class="h5">Tu contador está revisando {{ mes_nombre|lower }}</h2>
+        <p class="mb-0">Recibió la solicitud el {{ pendiente.creada_en|date:"d/m/Y H:i" }}. Las liquidaciones aparecerán aquí cuando estén listas.</p>
+    {% elif liquidaciones %}
+        <h2 class="h5">Liquidaciones de {{ mes_nombre|lower }}</h2>
+        {% include "rrhh/portal/_tabla.html" with lista=liquidaciones %}
+    {% else %}
+        <h2 class="h5 mb-3">Genera las liquidaciones de {{ mes_nombre|lower }}</h2>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="mes" value="{{ mes }}"><input type="hidden" name="ano" value="{{ ano }}">
+            <fieldset class="mb-4">
+                <legend class="fs-6 fw-bold">1. ¿Todos trabajaron el mes completo?</legend>
+                <p class="text-muted small mb-2">Responde «No» si alguien faltó, tuvo licencia, entró o se fue durante el mes.</p>
+                <div class="form-check"><input class="form-check-input" type="radio" name="mes_completo" id="completo_si" value="si" required><label class="form-check-label" for="completo_si">Sí</label></div>
+                <div class="form-check"><input class="form-check-input" type="radio" name="mes_completo" id="completo_no" value="no"><label class="form-check-label" for="completo_no">No</label></div>
+            </fieldset>
+            <fieldset class="mb-4">
+                <legend class="fs-6 fw-bold">2. ¿Hubo algún pago, descuento o cambio distinto al mes anterior?</legend>
+                <p class="text-muted small mb-2">Por ejemplo: horas extra, bonos, comisiones, anticipos o un cambio de sueldo, AFP o plan de salud.</p>
+                <div class="form-check"><input class="form-check-input" type="radio" name="cambios" id="cambios_no" value="no" required><label class="form-check-label" for="cambios_no">No, todo sigue igual</label></div>
+                <div class="form-check"><input class="form-check-input" type="radio" name="cambios" id="cambios_si" value="si"><label class="form-check-label" for="cambios_si">Sí</label></div>
+            </fieldset>
+            <div class="mb-4">
+                <label class="form-label fw-bold" for="comentario">¿Qué cambió?</label>
+                <textarea class="form-control" name="comentario" id="comentario" rows="3" maxlength="2000" aria-describedby="ayuda_comentario"></textarea>
+                <div class="form-text" id="ayuda_comentario">Complétalo solo si hubo cambios. Indica el trabajador, las fechas y los montos.</div>
+            </div>
+            <button class="btn btn-primary" type="submit">Continuar</button>
+        </form>
+    {% endif %}
+    </div></div>
+
+    {% if anteriores %}
+    <h2 class="h5">Otros meses</h2>
+    <div class="card shadow-sm"><div class="card-body">{% include "rrhh/portal/_tabla.html" with lista=anteriores con_mes=True %}</div></div>
+    {% endif %}
+</div>
+{% endblock %}
