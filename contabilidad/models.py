@@ -33,6 +33,17 @@ class ReglaValidacion(models.Model):
     def __str__(self):
         return self.nombre
 
+def ruta_f29(instance, filename):
+    extension = filename.rsplit('.', 1)[-1].lower()
+    nombre = f'F29_{instance.ano}-{int(instance.mes):02d}_{instance.folio or "sin-folio"}.{extension}'
+    return f'f29/{instance.empresa.rut}/{instance.ano}/{nombre}'
+
+
+def ruta_comprobante_f29(instance, filename):
+    extension = filename.rsplit('.', 1)[-1].lower()
+    return f'f29/{instance.empresa.rut}/{instance.ano}/Pago_F29_{instance.ano}-{int(instance.mes):02d}.{extension}'
+
+
 class DeclaracionF29(models.Model):
     ESTADO_CHOICES = (
         ('pendiente', 'Pendiente de Revisión'),
@@ -56,6 +67,16 @@ class DeclaracionF29(models.Model):
     estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default='pendiente')
     fecha_carga = models.DateTimeField(auto_now_add=True)
 
+    # Respaldo y pago. Los archivos solo se entregan por f29_archivo_view, que revisa permisos.
+    archivo = models.FileField(upload_to=ruta_f29, blank=True, max_length=255, verbose_name="PDF del F29")
+    tipo_declaracion = models.CharField(max_length=40, blank=True, default='')
+    fecha_presentacion = models.DateField(null=True, blank=True)
+    banco = models.CharField(max_length=60, blank=True, default='')
+    medio_pago = models.CharField(max_length=30, blank=True, default='')
+    fecha_pago = models.DateField(null=True, blank=True)
+    monto_pagado = models.PositiveIntegerField(null=True, blank=True)
+    comprobante = models.FileField(upload_to=ruta_comprobante_f29, blank=True, max_length=255)
+
     class Meta:
         verbose_name = "Declaración F29"
         verbose_name_plural = "Declaraciones F29"
@@ -63,6 +84,25 @@ class DeclaracionF29(models.Model):
 
     def __str__(self):
         return f"F29 {self.empresa.rut} - {self.mes}/{self.ano}"
+
+    def valor(self, codigo):
+        """Monto de un código, venga guardado como 62 o como 062."""
+        for clave, monto in self.datos_extraidos.items():
+            if str(clave).lstrip('0') == str(codigo).lstrip('0'):
+                return int(monto or 0)
+        return 0
+
+    @property
+    def total_con_recargo(self):
+        return max(self.valor(94), self.total_a_pagar)
+
+    @property
+    def estado_pago(self):
+        if self.total_con_recargo <= 0:
+            return 'sin_pago'
+        if self.fecha_pago and (self.monto_pagado or 0) >= self.total_con_recargo:
+            return 'pagado'
+        return 'pendiente'
 
     @property
     def detalles_legibles(self):

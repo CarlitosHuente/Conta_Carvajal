@@ -36,7 +36,27 @@
                         </span>
                     </p>
                     <hr>
-                    <h4 class="text-success mb-0">Total a Pagar: ${{ f29.total_a_pagar|intcomma }}</h4>
+                    <h4 class="text-success mb-3">Total a Pagar: ${{ f29.total_a_pagar|intcomma }}</h4>
+                    {% if f29.archivo %}
+                    <a class="btn btn-outline-primary w-100" href="{% url 'contabilidad:f29_archivo' f29.pk 'pdf' %}" target="_blank">Ver PDF del F29</a>
+                    {% else %}
+                    <p class="text-muted small mb-0">Este F29 no tiene su PDF. Súbelo en Carga masiva: se agregará sin cambiar los montos.</p>
+                    {% endif %}
+                    <hr>
+                    <h5>Pago</h5>
+                    <p class="mb-2">{% include 'contabilidad/_f29_pago.html' %}</p>
+                    {% if f29.fecha_presentacion %}<p class="small text-muted">Presentado el {{ f29.fecha_presentacion|date:"d/m/Y" }}{% if f29.banco %}. Según el F29, pago por {{ f29.banco }} ({{ f29.medio_pago }}){% endif %}.</p>{% endif %}
+                    {% if f29.comprobante %}<p><a href="{% url 'contabilidad:f29_archivo' f29.pk 'comprobante' %}" target="_blank">Ver comprobante de pago</a></p>{% endif %}
+                    <form method="post" action="{% url 'contabilidad:f29_pago' f29.pk %}" enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <label class="form-label" for="fecha_pago">Fecha de pago</label>
+                        <input class="form-control mb-2" type="date" id="fecha_pago" name="fecha_pago" value="{{ f29.fecha_pago|date:'Y-m-d' }}">
+                        <label class="form-label" for="monto_pagado">Monto pagado</label>
+                        <input class="form-control mb-2" type="number" min="0" id="monto_pagado" name="monto_pagado" value="{{ f29.monto_pagado|default_if_none:''|stringformat:'s' }}">
+                        <label class="form-label" for="comprobante">Comprobante (PDF, JPG o PNG)</label>
+                        <input class="form-control mb-3" type="file" id="comprobante" name="comprobante" accept=".pdf,.jpg,.jpeg,.png">
+                        <button class="btn btn-primary w-100">Guardar pago</button>
+                    </form>
                 </div>
             </div>
         </div>

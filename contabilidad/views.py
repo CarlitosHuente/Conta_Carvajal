@@ -15,6 +15,7 @@ from django.http import FileResponse, Http404, JsonResponse
 
 from .extractor import extraer_datos_f29
 from .centralizacion import calcular_asiento_desde_plantilla
+from .f29_archivo import aplicar_presentacion, leer_pdf, reemplazar_archivo
 from .models import (
     CodigoF29, DeclaracionF29, CuentaContable, PlantillaCentralizacion,
     LineaPlantilla, AsientoContable, LineaAsiento, AccionRapida, LineaAccionRapida,
@@ -127,7 +128,7 @@ def f29_subir_view(request):
 
 @login_required
 def f29_guardar_view(request):
-    """Recibe los datos confirmados, guarda la declaración y elimina el PDF."""
+    """Recibe los datos confirmados, guarda la declaración y archiva el PDF."""
     if request.method == 'POST':
         empresa_id = request.POST.get('empresa_id')
         mes = request.POST.get('mes')
@@ -188,14 +189,25 @@ def f29_guardar_view(request):
         declaracion.verificar_cuadratura()
         declaracion.save()
 
-        # 5. MAGIA: Eliminamos el PDF temporal para ahorrar espacio
-        # La ruta viene firmada: el navegador nunca elige qué archivo se borra.
+        # 5. Guardar el PDF original y quitar la copia temporal
+        # La ruta viene firmada: el navegador nunca elige qué archivo se lee ni se borra.
         try:
-            os.remove(_ruta_pdf_temporal_segura(signing.loads(request.POST.get('token_pdf', ''))['f']))
+            ruta = _ruta_pdf_temporal_segura(signing.loads(request.POST.get('token_pdf', ''))['f'])
         except (signing.BadSignature, Http404):
-            pass
-            
-        messages.success(request, '¡F29 procesado exitosamente! Los datos se guardaron y el PDF temporal se eliminó.')
+            messages.success(request, 'F29 guardado, sin el PDF.')
+            return redirect('contabilidad:f29_lista')
+        with open(ruta, 'rb') as pdf:
+            contenido = pdf.read()
+        os.remove(ruta)
+        datos_pdf = leer_pdf(contenido)
+        if datos_pdf is None:
+            messages.success(request, 'F29 guardado, sin el PDF.')
+            return redirect('contabilidad:f29_lista')
+        declaracion.refresh_from_db()
+        aplicar_presentacion(declaracion, datos_pdf)
+        reemplazar_archivo(declaracion, 'archivo', contenido, 'f29.pdf')
+
+        messages.success(request, 'F29 guardado con su PDF.')
         return redirect('contabilidad:f29_lista')
         
     return redirect('contabilidad:f29_subir')

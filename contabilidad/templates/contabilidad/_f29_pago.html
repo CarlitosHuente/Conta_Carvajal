@@ -1,0 +1,1 @@
+{% if f29.estado_pago == 'pagado' %}<span class="badge bg-success">Pagado {{ f29.fecha_pago|date:"d/m/Y" }}</span>{% elif f29.estado_pago == 'pendiente' %}<span class="badge bg-warning text-dark">Sin pago registrado</span>{% else %}<span class="badge bg-secondary">Sin monto a pagar</span>{% endif %}
