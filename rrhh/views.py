@@ -41,7 +41,9 @@ def _sincronizar_contratos_sueldo_minimo(sueldo_minimo=None):
 
 def _procesar_liquidaciones_mes(empresa, mes, ano, autocompletar_novedades=False):
     """Procesa liquidaciones de un mes. Devuelve dict con resultado."""
-    contratos_activos = Contrato.objects.filter(trabajador__empresa=empresa, vigente=True)
+    contratos_activos = Contrato.objects.filter(
+        trabajador__empresa=empresa, trabajador__activo=True, vigente=True,
+    )
     pendientes = []
     for contrato in contratos_activos:
         if not NovedadMensual.objects.filter(

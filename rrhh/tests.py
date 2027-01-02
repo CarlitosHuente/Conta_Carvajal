@@ -12,6 +12,7 @@ from .models import (
     SistemaSalud, Trabajador,
 )
 from .motor_remuneraciones import calcular_impuesto_unico, procesar_liquidacion
+from .views import _procesar_liquidaciones_mes
 
 
 class BaseRRHH(TestCase):
@@ -145,3 +146,21 @@ class AccesoTests(BaseRRHH):
         ConceptoVariable.objects.create(empresa=self.otra, nombre='Ajeno')
         form = ContratoForm(empresa_id=self.empresa.pk)
         self.assertEqual(list(form.fields['conceptos_variables'].queryset), [propio])
+
+
+class ProcesarMesTests(BaseRRHH):
+    def test_omite_trabajadores_inactivos(self):
+        inactiva = Trabajador.objects.create(
+            empresa=self.empresa, rut='11222333-9', nombres='Ana', apellido_paterno='Rojas',
+            apellido_materno='Soto', fecha_nacimiento=date(1990, 1, 1), direccion='x', comuna='x',
+            telefono='1', email_personal='b@example.com', banco='BCI', tipo_cuenta='Cuenta Vista',
+            numero_cuenta='2', activo=False,
+        )
+        Contrato.objects.create(
+            trabajador=inactiva, fecha_inicio=date(2025, 5, 10), sueldo_base=1000000,
+            afp=self.contrato.afp, sistema_salud=self.contrato.sistema_salud,
+        )
+        self.novedad()
+        resultado = _procesar_liquidaciones_mes(self.empresa, 11, 2026)
+        self.assertTrue(resultado['ok'])
+        self.assertEqual([l.contrato for l in Liquidacion.objects.all()], [self.contrato])
